@@ -1,7 +1,7 @@
 name: Release
 
 # Makes the ready-to-run zips and puts them on the Releases page.
-# Runs when a version tag such as v0.10.0 is pushed. The tag must match <Version> in both project files.
+# Runs when a version tag such as v0.10.0 is pushed, or a release with a new tag is published on GitHub's website. The tag must match <Version> in both project files.
 on:
   push:
     tags: ['v*']
@@ -48,4 +48,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = $env:GITHUB_REF_NAME
-          gh release create $v "dist/SimplePhotoCatalog-$v-ready-to-run.zip" "dist/SimplePhotoCatalog-Server-$v.zip" --title "SimplePhotoCatalog $v" --generate-notes --verify-tag
+          $files = "dist/SimplePhotoCatalog-$v-ready-to-run.zip", "dist/SimplePhotoCatalog-Server-$v.zip"
+          # The release may already exist (made on GitHub's website, which also makes the tag): then just add the zips.
+          gh release view $v *> $null
+          if ($LASTEXITCODE -eq 0) { gh release upload $v $files --clobber }
+          else { gh release create $v $files --title "SimplePhotoCatalog $v" --generate-notes --verify-tag }
+          exit $LASTEXITCODE

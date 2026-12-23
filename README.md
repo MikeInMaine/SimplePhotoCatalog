@@ -279,6 +279,11 @@ Existing keywords are kept; SimplePhotoCatalog only adds its own. The photo's "d
 - ExifTool (by Phil Harvey, https://exiftool.org) is included in `tools\exiftool` and does the
   actual metadata writing.
 
+## Related
+
+[SimplePhotoRepair](https://github.com/MikeInMaine/SimplePhotoRepair) repairs photos of a few megabytes that have
+somehow become huge, even gigabytes.
+
 ---
 
 ## For developers
@@ -288,7 +293,8 @@ Existing keywords are kept; SimplePhotoCatalog only adds its own. The photo's "d
 - **Build:** `dotnet build SimplePhotoCatalog.csproj` and `dotnet build Server/SimplePhotoCatalog.Server.csproj`.
   The first app build unpacks ffmpeg from `tools/ffmpeg/ffmpeg.zip`.
 - **Make a release:** set `<Version>` in both project files and the version in `.vscode/launch.json`, commit, then
-  push a tag such as `v0.10.1`. GitHub builds the zips and puts them on the Releases page.
+  publish a release with a new tag such as `v0.10.1` on the Releases page. GitHub builds the zips and adds them to it
+  a few minutes later.
 
 ## License
 
