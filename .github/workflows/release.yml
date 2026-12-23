@@ -1,0 +1,51 @@
+name: Release
+
+# Makes the ready-to-run zips and puts them on the Releases page.
+# Runs when a version tag such as v0.10.0 is pushed. The tag must match <Version> in both project files.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check the version numbers match
+        run: |
+          foreach ($p in 'SimplePhotoCatalog.csproj', 'Server/SimplePhotoCatalog.Server.csproj') {
+            $v = (Select-Xml -Path $p -XPath '//Version').Node.InnerText
+            if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "$p has version $v but the tag is $env:GITHUB_REF_NAME" }
+          }
+
+      - name: Build the app
+        run: dotnet publish SimplePhotoCatalog.csproj -c Release -r win-x64 --self-contained true -o "dist/SimplePhotoCatalog-$env:GITHUB_REF_NAME"
+
+      - name: Build the server
+        run: dotnet publish Server/SimplePhotoCatalog.Server.csproj -c Release -r win-x64 --self-contained true -o "dist/SimplePhotoCatalog-Server-$env:GITHUB_REF_NAME"
+
+      - name: Zip
+        run: |
+          $v = $env:GITHUB_REF_NAME
+          foreach ($d in "SimplePhotoCatalog-$v", "SimplePhotoCatalog-Server-$v") {
+            Copy-Item README.md, LICENSE, THIRD-PARTY-NOTICES.md "dist/$d" -Force
+          }
+          Compress-Archive "dist/SimplePhotoCatalog-$v" "dist/SimplePhotoCatalog-$v-ready-to-run.zip"
+          Compress-Archive "dist/SimplePhotoCatalog-Server-$v" "dist/SimplePhotoCatalog-Server-$v.zip"
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = $env:GITHUB_REF_NAME
+          gh release create $v "dist/SimplePhotoCatalog-$v-ready-to-run.zip" "dist/SimplePhotoCatalog-Server-$v.zip" --title "SimplePhotoCatalog $v" --generate-notes --verify-tag

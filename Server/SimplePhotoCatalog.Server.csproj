@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Keep in step with SimplePhotoCatalog's version. -->
+    <Version>0.11.3</Version>
+    <AssemblyName>SimplePhotoCatalog-Server</AssemblyName>
+    <RootNamespace>SimplePhoto.Server</RootNamespace>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+  </ItemGroup>
+
+  <!-- The library code is shared with the SimplePhotoCatalog app, so both store photos exactly the same way. -->
+  <ItemGroup>
+    <Compile Include="..\Services\PhotoDatabase.cs" Link="Shared\PhotoDatabase.cs" />
+    <Compile Include="..\Services\PhotoDatabase.Browse.cs" Link="Shared\PhotoDatabase.Browse.cs" />
+    <Compile Include="..\Services\IPhotoStore.cs" Link="Shared\IPhotoStore.cs" />
+    <Compile Include="..\Services\FaceMath.cs" Link="Shared\FaceMath.cs" />
+    <Compile Include="..\Services\PhotoLook.cs" Link="Shared\PhotoLook.cs" />
+    <Compile Include="..\Services\Log.cs" Link="Shared\Log.cs" />
+    <Compile Include="..\Services\RpcJson.cs" Link="Shared\RpcJson.cs" />
+    <Compile Include="..\Services\CaptureInfo.cs" Link="Shared\CaptureInfo.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="*.cmd" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="*.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,232 @@
+<Window x:Class="SimplePhoto.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SimplePhotoCatalog" Width="1150" Height="780" MinWidth="820" MinHeight="560"
+        WindowStartupLocation="CenterScreen" FontSize="13" Background="White">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Folder + settings -->
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Photo folder:" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="SemiBold"/>
+            <TextBox x:Name="FolderBox" Grid.Column="1" IsReadOnly="True" Background="{StaticResource Panel}"
+                     ToolTip="The top folder that holds your year/month photo folders"/>
+            <Button Grid.Column="2" Content="Choose folder..." Margin="8,0,0,0" Click="ChooseFolder_Click"/>
+            <Button Grid.Column="3" Content="Browse photos" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Click="Browse_Click"
+                    ToolTip="See all your photos: sort them and filter by date, folder, people and more"/>
+            <Button Grid.Column="4" Content="People" Margin="8,0,0,0" Click="People_Click"
+                    ToolTip="The people SimplePhotoCatalog has learned to recognize"/>
+            <Button Grid.Column="5" Content="Settings" Margin="8,0,0,0" Click="Settings_Click"/>
+        </Grid>
+
+        <!-- Run controls -->
+        <Border Grid.Row="1" Margin="0,12,0,0" Padding="12" Background="{StaticResource Panel}"
+                BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="6">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel>
+                    <CheckBox x:Name="PreviewCheck" IsChecked="True" Checked="PreviewCheck_Changed" Unchecked="PreviewCheck_Changed">
+                        <TextBlock FontWeight="SemiBold" Text="Preview only (recommended for the first run)"/>
+                    </CheckBox>
+                    <TextBlock x:Name="ModeHint" Margin="22,2,0,0" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                               Text="Descriptions are saved in SimplePhotoCatalog so you can search and check them. Your photo files are not changed."/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="StartButton" Style="{StaticResource PrimaryButton}" Content="Start" Click="Start_Click"/>
+                    <Button x:Name="StopButton" Content="Stop" Margin="8,0,0,0" IsEnabled="False" Click="Stop_Click"/>
+                </StackPanel>
+
+                <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <ProgressBar x:Name="Progress" Height="8" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    <TextBlock x:Name="TimeText" Grid.Column="1" Margin="12,0,0,0" Foreground="{StaticResource Muted}"
+                               VerticalAlignment="Center" Visibility="Collapsed"
+                               ToolTip="Time since you clicked Start, and an estimate of how long the rest will take."/>
+                </Grid>
+                <Grid Grid.Row="2" Grid.ColumnSpan="2" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="StatusText" TextTrimming="CharacterEllipsis" Text="Ready."/>
+                    <TextBlock Grid.Column="1" Margin="12,0,0,0">
+                        <Run x:Name="CountsText" Foreground="{StaticResource Muted}"/>
+                        <Hyperlink x:Name="ProblemsLink" Click="ShowProblems_Click"><Run x:Name="ProblemsText"/></Hyperlink>
+                    </TextBlock>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- Search -->
+        <Grid Grid.Row="2" Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid>
+                <TextBox x:Name="SearchBox" FontSize="16" Padding="10,7" TextChanged="SearchBox_TextChanged"/>
+                <TextBlock x:Name="SearchPlaceholder" Text="Search your photos, e.g. dog on the beach, birthday cake, snow..."
+                           FontSize="16" Margin="13,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                           Foreground="#9CA3AF"/>
+            </Grid>
+            <TextBlock x:Name="ResultCount" Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{StaticResource Muted}"/>
+            <Button x:Name="DuplicatesButton" Grid.Column="2" Content="Show duplicates" Margin="12,0,0,0" Padding="10,4" VerticalAlignment="Center"
+                    Click="ShowDuplicates_Click"
+                    ToolTip="Lists photos that are exactly the same picture, even if they have different names or are in different folders."/>
+            <Button x:Name="SimilarButton" Grid.Column="3" Content="Show similar" Margin="8,0,0,0" Padding="10,4" VerticalAlignment="Center"
+                    Click="ShowSimilar_Click"
+                    ToolTip="Lists photos that look alike (resized, cropped or edited versions, or shots taken moments apart) and says how they differ."/>
+        </Grid>
+
+        <TextBlock Grid.Row="3" x:Name="ListHeader" Margin="0,10,0,6" FontWeight="SemiBold" Text="Recently described" TextWrapping="Wrap"/>
+
+        <!-- Results + details -->
+        <Grid Grid.Row="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="3*"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="2*" MinWidth="280"/>
+            </Grid.ColumnDefinitions>
+
+            <ListBox x:Name="ResultsList" BorderBrush="{StaticResource Border}"
+                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     SelectionChanged="ResultsList_SelectionChanged" MouseDoubleClick="ResultsList_MouseDoubleClick">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="2,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="96"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Width="88" Height="66" Background="#F3F4F6" CornerRadius="3" HorizontalAlignment="Left"
+                                    ToolTip="{Binding ErrorText}">
+                                <Grid>
+                                    <TextBlock Text="{Binding PlaceholderText}" FontSize="10" Foreground="#9CA3AF" TextAlignment="Center"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Visibility="{Binding NoPreview, Converter={StaticResource BoolToVis}}"/>
+                                    <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
+                                    <Border Background="#B3000000" CornerRadius="2" Padding="4,1" Margin="3"
+                                            HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                            Visibility="{Binding IsVideo, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="▶ video" Foreground="White" FontSize="10"/>
+                                    </Border>
+                                </Grid>
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Record.Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Record.Description}" TextTrimming="CharacterEllipsis" Foreground="#374151"/>
+                                <TextBlock Text="{Binding Location}" Foreground="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <Border Grid.Column="2" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="4" Padding="12">
+                <Grid>
+                    <TextBlock x:Name="NoSelectionText" Text="Select a photo to see its details." Foreground="{StaticResource Muted}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
+                    <ScrollViewer x:Name="DetailsPanel" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                        <StackPanel>
+                            <Border Background="#F3F4F6" CornerRadius="3" MinHeight="120">
+                                <Grid>
+                                    <Image x:Name="DetailImage" MaxHeight="320" Stretch="Uniform"/>
+                                    <StackPanel x:Name="DetailImageErrorPanel" Visibility="Collapsed" VerticalAlignment="Center" Margin="12">
+                                        <TextBlock x:Name="DetailImageError" TextWrapping="Wrap" TextAlignment="Center" Foreground="#6B7280"/>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
+                                            <Button Content="Copy details" Padding="10,4" Margin="0,0,8,0" Click="CopyImageDetails_Click"
+                                                    ToolTip="Copies the technical details so you can paste them into a message to Claude."/>
+                                            <Button Content="Open log file" Padding="10,4" Click="OpenLog_Click"
+                                                    ToolTip="Opens log.txt, which has the full error history."/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <Border x:Name="DetailCompareBox" Visibility="Collapsed" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1"
+                                    CornerRadius="3" Padding="10,8" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="DetailCompareTitle" FontWeight="SemiBold" Text="How this photo differs"/>
+                                    <TextBlock x:Name="DetailCompare" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <TextBlock x:Name="DetailTitle" FontSize="16" FontWeight="SemiBold" Margin="0,10,0,4" TextWrapping="Wrap"/>
+                            <TextBox x:Name="DetailDescription" IsReadOnly="True" BorderThickness="0" TextWrapping="Wrap" Padding="0" Background="Transparent"/>
+                            <StackPanel x:Name="PeopleSection" Margin="0,12,0,0">
+                                <TextBlock Text="People" FontWeight="SemiBold"/>
+                                <TextBlock x:Name="PeopleHint" Foreground="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,4"
+                                           Text="Click a face to tell SimplePhotoCatalog who it is."/>
+                                <ItemsControl x:Name="FacesList">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Click="Face_Click" Tag="{Binding}" Margin="0,0,8,8" Padding="4" MinWidth="0"
+                                                    Background="White" BorderBrush="{StaticResource Border}" ToolTip="Click to name this person">
+                                                <StackPanel Width="84">
+                                                    <Image Source="{Binding Crop}" Width="80" Height="80" Stretch="UniformToFill"/>
+                                                    <TextBlock Text="{Binding Label}" TextAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                               Margin="0,4,0,0" FontSize="12" Foreground="{Binding LabelBrush}"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <TextBlock Text="Keywords" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                            <TextBox x:Name="DetailKeywords" IsReadOnly="True" BorderThickness="0" TextWrapping="Wrap" Padding="0" Background="Transparent" Foreground="#374151"/>
+                            <TextBlock Text="Taken" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                            <TextBlock x:Name="DetailTaken" TextWrapping="Wrap" Foreground="#374151"/>
+                            <TextBlock Text="Location" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                            <TextBlock x:Name="DetailLocation" TextWrapping="Wrap" Foreground="#374151"/>
+                            <TextBlock x:Name="DetailMapLine" Margin="0,2,0,0">
+                                <Hyperlink x:Name="DetailMapLink" Click="ShowOnMap_Click">Show on map</Hyperlink>
+                            </TextBlock>
+                            <TextBlock Text="File" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                            <TextBox x:Name="DetailPath" IsReadOnly="True" BorderThickness="0" TextWrapping="Wrap" Padding="0" Background="Transparent" Foreground="#374151"/>
+                            <TextBlock x:Name="DetailStatus" Margin="0,6,0,0" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button x:Name="OpenButton" Content="Open photo" Margin="0,0,8,6" Click="OpenPhoto_Click"/>
+                                <Button Content="Show in folder" Margin="0,0,8,6" Click="ShowInFolder_Click"/>
+                                <Button x:Name="RedescribeButton" Content="Describe again" Margin="0,0,8,6" Click="Redescribe_Click"
+                                        ToolTip="Ask the AI for a new description of just this photo"/>
+                                <Button Content="Remove from catalog" Margin="0,0,8,6" Click="RemovePhoto_Click"
+                                        ToolTip="Removes this photo from SimplePhotoCatalog's list. The photo file itself is not deleted or changed."/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

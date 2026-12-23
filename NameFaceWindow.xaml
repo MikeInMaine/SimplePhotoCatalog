@@ -1,0 +1,27 @@
+<Window x:Class="SimplePhoto.NameFaceWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Who is this?" Width="420" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" FontSize="13" Background="White">
+    <StackPanel Margin="20">
+        <Border HorizontalAlignment="Center" Background="#F3F4F6" CornerRadius="4">
+            <Image x:Name="FaceImage" Width="160" Height="160" Stretch="Uniform"/>
+        </Border>
+        <TextBlock Text="Name" FontWeight="SemiBold" Margin="0,14,0,4"/>
+        <ComboBox x:Name="NameBox" IsEditable="True" Padding="6,4"/>
+        <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                   Text="Type a new name or pick someone from the list. SimplePhotoCatalog then finds this person in your other photos."/>
+        <Grid Margin="0,18,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                <Button x:Name="IgnoreButton" Content="Don't name this face" Click="Ignore_Click"
+                        ToolTip="For strangers in the background: SimplePhotoCatalog won't put any name on this face"/>
+                <Button x:Name="ClearButton" Content="Not sure" Margin="8,0,0,0" Click="Clear_Click"
+                        ToolTip="Remove the name and let SimplePhotoCatalog guess again"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Save" Style="{StaticResource PrimaryButton}" IsDefault="True" Click="Save_Click"/>
+                <Button Content="Cancel" Margin="8,0,0,0" IsCancel="True"/>
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</Window>

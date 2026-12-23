@@ -1,0 +1,19 @@
+bin/
+obj/
+/publish/
+/dist/
+*.user
+.vs/
+.DS_Store
+Thumbs.db
+
+# Unpacked from ffmpeg.zip by the build
+/tools/ffmpeg/ffmpeg.exe
+
+# Never commit a photo library, settings, logs or keys
+*.db
+*.db-shm
+*.db-wal
+settings.json
+log.txt
+.env

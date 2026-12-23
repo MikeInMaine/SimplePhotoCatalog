@@ -1,0 +1,249 @@
+<Window x:Class="SimplePhoto.BrowseWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:SimplePhoto"
+        Title="SimplePhotoCatalog · Browse photos" Width="1400" Height="900" MinWidth="900" MinHeight="500"
+        WindowStartupLocation="CenterOwner" FontSize="13" Background="White">
+    <Window.Resources>
+        <!-- One grid cell: a thumbnail with its title. -->
+        <DataTemplate x:Key="CellTemplate">
+            <Border Margin="0,0,10,10" Width="{Binding Size}" Cursor="Hand" Background="White"
+                    MouseLeftButtonDown="Cell_MouseDown" Tag="{Binding}" ToolTip="{Binding ToolTip}">
+                <StackPanel>
+                    <Border Height="{Binding ImageHeight}" Background="#F3F4F6" CornerRadius="3">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderThickness" Value="0"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                        <Setter Property="BorderThickness" Value="4"/>
+                                        <Setter Property="BorderBrush" Value="#F59E0B"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Grid>
+                            <TextBlock Text="{Binding Item.PlaceholderText}" Foreground="{StaticResource Muted}" FontSize="11"
+                                       TextAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            <Image Source="{Binding Item.Thumbnail}" Stretch="UniformToFill"/>
+                            <Border Background="Black" CornerRadius="3" Padding="5,1" Margin="5" HorizontalAlignment="Left"
+                                    VerticalAlignment="Top" Visibility="{Binding Item.IsVideo, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="▶ video" Foreground="White" FontSize="11"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+                    <TextBlock Text="{Binding Title}" FontSize="12" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"
+                               Visibility="{Binding ShowTitle, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type local:BrowseHeaderRow}">
+            <TextBlock Text="{Binding Text}" FontWeight="SemiBold" FontSize="16" Margin="0,10,0,8" Foreground="#1F2937"/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type local:BrowsePhotoRow}">
+            <ItemsControl ItemsSource="{Binding Cells}" ItemTemplate="{StaticResource CellTemplate}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Top bar -->
+        <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="520"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid>
+                <TextBox x:Name="SearchBox" Padding="6,5" TextChanged="SearchBox_TextChanged"
+                         ToolTip="Words from the description, keywords, people or folder"/>
+                <TextBlock Text="Search: beach, Anna, birthday..." Foreground="{StaticResource Muted}" Margin="9,6,0,0"
+                           IsHitTestVisible="False" x:Name="SearchHint"/>
+            </Grid>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Sort:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox x:Name="SortBox" Width="215" SelectedIndex="0" SelectionChanged="Filter_Changed">
+                    <ComboBoxItem Content="Date taken, newest first" Tag="taken_desc"/>
+                    <ComboBoxItem Content="Date taken, oldest first" Tag="taken_asc"/>
+                    <ComboBoxItem Content="Folder and file name" Tag="path"/>
+                    <ComboBoxItem Content="Biggest files first" Tag="size_desc"/>
+                    <ComboBoxItem Content="Most recently described" Tag="described_desc"/>
+                </ComboBox>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Size:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <Slider x:Name="SizeSlider" Width="130" Minimum="90" Maximum="320" Value="160" VerticalAlignment="Center"
+                        ValueChanged="SizeSlider_ValueChanged" ToolTip="Make the pictures smaller or bigger"/>
+            </StackPanel>
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="16,0,0,0">
+                <ToggleButton x:Name="GridButton" Content="Grid" Padding="12,4" IsChecked="True" Click="View_Click"/>
+                <ToggleButton x:Name="ListButton" Content="List" Padding="12,4" Margin="4,0,0,0" Click="View_Click"/>
+            </StackPanel>
+            <TextBlock x:Name="CountText" Grid.Column="4" Margin="16,0,0,0" VerticalAlignment="Center"
+                       Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="260"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="320"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Filters -->
+            <Border BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="6" Background="{StaticResource Panel}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="10">
+                        <StackPanel>
+                            <TextBlock Text="Date taken" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                            <TreeView x:Name="DateTree" BorderThickness="0" Background="Transparent" MaxHeight="260"
+                                      SelectedItemChanged="Tree_SelectedItemChanged"/>
+
+                            <TextBlock Text="Folder" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <TreeView x:Name="FolderTree" BorderThickness="0" Background="Transparent" MaxHeight="260"
+                                      SelectedItemChanged="Tree_SelectedItemChanged"/>
+
+                            <TextBlock Text="People" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <TextBlock x:Name="NoPeopleText" Text="No names yet." Foreground="{StaticResource Muted}" Visibility="Collapsed"/>
+                            <ItemsControl x:Name="PeopleList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" Margin="0,2"
+                                                  Click="Filter_Changed"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <CheckBox x:Name="NoNameCheck" Content="Has faces with no name" Margin="0,2" Click="Filter_Changed"/>
+                            <TextBlock Text="(ticking several people shows photos with all of them)" FontSize="11"
+                                       Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+
+                            <TextBlock Text="Type" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <CheckBox x:Name="PhotosCheck" Content="Photos" IsChecked="True" Margin="0,2" Click="Filter_Changed"/>
+                            <CheckBox x:Name="VideosCheck" Content="Videos" IsChecked="True" Margin="0,2" Click="Filter_Changed"/>
+                            <CheckBox x:Name="RawCheck" Content="Only RAW photos" Margin="0,2" Click="Filter_Changed"/>
+
+                            <TextBlock Text="Place" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <ComboBox x:Name="PlaceBox" SelectedIndex="0" SelectionChanged="Filter_Changed">
+                                <ComboBoxItem Content="Any"/>
+                                <ComboBoxItem Content="Has a location"/>
+                                <ComboBoxItem Content="No location"/>
+                            </ComboBox>
+
+                            <TextBlock Text="Status" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <CheckBox x:Name="DescribedCheck" Content="Described (not yet in the files)" Margin="0,2" Click="Filter_Changed"/>
+                            <CheckBox x:Name="WrittenCheck" Content="Written into the files" Margin="0,2" Click="Filter_Changed"/>
+                            <CheckBox x:Name="ProblemCheck" Content="Problems" Margin="0,2" Click="Filter_Changed"/>
+                            <TextBlock Text="(none ticked = all)" FontSize="11" Foreground="{StaticResource Muted}"/>
+
+                            <TextBlock Text="Look-alikes" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <CheckBox x:Name="DuplicatesCheck" Content="Only exact duplicates" Margin="0,2" Click="Filter_Changed"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="10">
+                        <Button Content="Clear all filters" Click="ClearFilters_Click"/>
+                        <Button Content="Refresh" Margin="8,0,0,0" Click="Refresh_Click"
+                                ToolTip="Read the library again (for example after pressing Start in the main window)"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Photos -->
+            <Grid Grid.Column="1" Margin="12,0">
+                <ListBox x:Name="GridList" BorderThickness="0" SizeChanged="GridList_SizeChanged"
+                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                         VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         KeyDown="GridList_KeyDown">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Focusable" Value="False"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <ContentPresenter/>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                </ListBox>
+                <ListView x:Name="TableList" Visibility="Collapsed" SelectionMode="Single"
+                          SelectionChanged="TableList_SelectionChanged" MouseDoubleClick="TableList_MouseDoubleClick"
+                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn Width="58">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Image Source="{Binding Item.Thumbnail}" Width="48" Height="36" Stretch="UniformToFill"/>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Header="Title" Width="240" DisplayMemberBinding="{Binding Title}"/>
+                            <GridViewColumn Header="Taken" Width="150" DisplayMemberBinding="{Binding TakenText}"/>
+                            <GridViewColumn Header="People" Width="140" DisplayMemberBinding="{Binding Data.People}"/>
+                            <GridViewColumn Header="Folder" Width="220" DisplayMemberBinding="{Binding FolderName}"/>
+                            <GridViewColumn Header="Size" Width="80" DisplayMemberBinding="{Binding SizeText}"/>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+                <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Foreground="{StaticResource Muted}" Visibility="Collapsed" MaxWidth="400" TextAlignment="Center"/>
+            </Grid>
+
+            <!-- Details -->
+            <Border Grid.Column="2" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="6" Padding="12">
+                <Grid>
+                    <TextBlock x:Name="NoSelection" Text="Click a photo to see its details here. Double-click it to see it full screen."
+                               TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
+                    <ScrollViewer x:Name="DetailsPanel" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                        <StackPanel>
+                            <Border Background="#F3F4F6" CornerRadius="4" Height="220">
+                                <Image x:Name="DetailImage" Stretch="Uniform" MouseLeftButtonDown="DetailImage_MouseDown" Cursor="Hand"
+                                       ToolTip="Double-click to see it full screen"/>
+                            </Border>
+                            <TextBlock x:Name="DetailTitle" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" Margin="0,10,0,4"/>
+                            <TextBlock x:Name="DetailDescription" TextWrapping="Wrap" Foreground="#374151"/>
+                            <TextBlock Text="People" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                            <TextBlock x:Name="DetailPeople" TextWrapping="Wrap"/>
+                            <TextBlock Text="Taken" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                            <TextBlock x:Name="DetailTaken" TextWrapping="Wrap"/>
+                            <TextBlock Text="Location" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                            <TextBlock x:Name="DetailLocation" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="DetailMapLine" Margin="0,2,0,0">
+                                <Hyperlink Click="Map_Click">Show on map</Hyperlink>
+                            </TextBlock>
+                            <TextBlock Text="Keywords" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                            <TextBlock x:Name="DetailKeywords" TextWrapping="Wrap" Foreground="#374151"/>
+                            <TextBlock Text="File" FontWeight="SemiBold" Margin="0,10,0,2"/>
+                            <TextBox x:Name="DetailPath" IsReadOnly="True" BorderThickness="0" TextWrapping="Wrap" Padding="0"
+                                     Background="Transparent" Foreground="#374151"/>
+                            <TextBlock x:Name="DetailStatus" Margin="0,6,0,0" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="Full screen" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="FullScreen_Click"/>
+                                <Button x:Name="OpenButton" Content="Open" Margin="0,0,8,6" Click="Open_Click"/>
+                                <Button Content="Show in folder" Margin="0,0,8,6" Click="ShowInFolder_Click"/>
+                                <Button Content="Faces, describe again..." Margin="0,0,8,6" Click="ShowInMain_Click"
+                                        ToolTip="Show this photo in the main window, where you can name faces, describe it again or remove it"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

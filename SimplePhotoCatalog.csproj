@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.11.3</Version>
+    <!-- The program file name includes the version, e.g. SimplePhotoCatalog-v0.4.0.exe. Change Version to release a new one. -->
+    <AssemblyName>SimplePhotoCatalog-v$(Version)</AssemblyName>
+    <RootNamespace>SimplePhoto</RootNamespace>
+    <!-- Lets the project also compile on non-Windows build machines. Harmless on Windows. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.20.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
+    <!-- Not FaceAiSharp.Bundle: that adds the SCRFD face finder, which is for non-commercial research only. YuNet (models folder) is used instead. -->
+    <PackageReference Include="FaceAiSharp" Version="0.6.38" />
+    <PackageReference Include="FaceAiSharp.Models.ArcFace.LResNet100E-IR-int8" Version="0.20230419.1" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.26.0" />
+  </ItemGroup>
+
+  <!-- SimplePhotoCatalog Server is a separate program in the Server folder. -->
+  <ItemGroup>
+    <Compile Remove="Server\**" />
+    <None Remove="Server\**" />
+    <Content Remove="Server\**" />
+    <Page Remove="Server\**" />
+  </ItemGroup>
+
+  <!-- Bundled ExifTool (Windows build) is copied next to SimplePhotoCatalog.exe -->
+  <ItemGroup>
+    <None Include="tools\exiftool\**\*" CopyToOutputDirectory="PreserveNewest" LinkBase="tools\exiftool" />
+    <None Include="tools\ffmpeg\*.txt" CopyToOutputDirectory="PreserveNewest" LinkBase="tools\ffmpeg" />
+    <None Include="tools\ffmpeg\ffmpeg.exe" CopyToOutputDirectory="PreserveNewest" LinkBase="tools\ffmpeg" />
+    <None Include="models\*" CopyToOutputDirectory="PreserveNewest" LinkBase="models" />
+    <None Include="LICENSE;THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- ffmpeg.exe is too big for GitHub, so it's kept zipped and unpacked by the first build. -->
+  <Target Name="UnpackFfmpeg" BeforeTargets="PrepareForBuild;AssignTargetPaths"
+          Condition="!Exists('$(MSBuildProjectDirectory)\tools\ffmpeg\ffmpeg.exe')">
+    <Message Importance="high" Text="Unpacking ffmpeg (first build only)..." />
+    <Unzip SourceFiles="$(MSBuildProjectDirectory)\tools\ffmpeg\ffmpeg.zip" DestinationFolder="$(MSBuildProjectDirectory)\tools\ffmpeg" />
+  </Target>
+
+</Project>
