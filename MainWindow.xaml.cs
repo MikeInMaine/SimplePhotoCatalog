@@ -184,8 +184,7 @@ public partial class MainWindow : Window
             var remote = new RemotePhotoStore(_settings.LibraryServer, _settings.GetServerKey());
             try
             {
-                // Nothing is on screen yet at startup, so don't wait long before saying what's wrong.
-                var info = new RemotePhotoStore(_settings.LibraryServer, _settings.GetServerKey(), TimeSpan.FromSeconds(10)).GetInfo();
+                var info = remote.GetInfo();
                 Log.Info($"Using shared library on SimplePhotoCatalog Server {info.Machine} ({info.Version})");
                 _libraryLabel = $"shared library on {info.Machine}";
                 return remote;
@@ -226,7 +225,7 @@ public partial class MainWindow : Window
         UpdateTitle();
 
         // If the photo folder seems to be gone (e.g. OneDrive moved the Desktop), look for it in its new place.
-        if (_settings.RootFolder.Length > 0 && !PathFinder.IsNetworkPath(_settings.RootFolder) && !Directory.Exists(_settings.RootFolder))
+        if (_settings.RootFolder.Length > 0 && !Directory.Exists(_settings.RootFolder))
         {
             var moved = PathFinder.LocateFolder(_settings.RootFolder);
             if (moved != null)
@@ -383,22 +382,7 @@ public partial class MainWindow : Window
     async void Start_Click(object sender, RoutedEventArgs e)
     {
         var root = _settings.RootFolder;
-        // A network folder can take a while to answer, so don't hold up the window for it.
-        StartButton.IsEnabled = false;
-        if (!string.IsNullOrWhiteSpace(root)) StatusText.Text = "Opening the photo folder...";
-        bool found = !string.IsNullOrWhiteSpace(root) && await Task.Run(() => Directory.Exists(root));
-        StartButton.IsEnabled = true;
-        if (!found && !string.IsNullOrWhiteSpace(root))
-        {
-            StatusText.Text = "Can't open the photo folder.";
-            MessageBox.Show(this, $"SimplePhotoCatalog can't open this folder:\n\n{root}\n\n" +
-                (PathFinder.IsNetworkPath(root)
-                    ? "Check that the PC it's on is turned on and connected to the network, then press Start again."
-                    : "If it was moved or renamed, choose it again. If it's on an external drive, check that the drive is connected."),
-                "SimplePhotoCatalog", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-        if (!found)
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
         {
             MessageBox.Show(this, "Please choose your photo folder first.", "SimplePhotoCatalog", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
@@ -432,14 +416,7 @@ public partial class MainWindow : Window
             RunPlan plan;
             try
             {
-                // In the background: this waits on the network, and the window must keep responding meanwhile.
-                var checking = true; // a late message must not cover up what comes next
-                var status = new Progress<string>(t => { if (checking) StatusText.Text = t; });
-                try
-                {
-                    plan = await Task.Run(() => runner.PlanAsync(root, preview, status, ct, ChosenSubfolders()), ct).WaitAsync(ct);
-                }
-                finally { checking = false; }
+                plan = await runner.PlanAsync(root, preview, new Progress<string>(t => StatusText.Text = t), ct, ChosenSubfolders());
             }
             catch (OperationCanceledException)
             {
@@ -630,18 +607,11 @@ public partial class MainWindow : Window
 
     List<(string Path, string Folder, string Message)> _lastRunProblems = new();
 
-    bool _countsBusy, _countsAgain;
-
-    /// <summary>Updates the counts in the background (a shared library may be slow to answer).</summary>
-    async void RefreshCounts()
+    void RefreshCounts()
     {
-        if (_countsBusy) { _countsAgain = true; return; }
-        _countsBusy = true;
         try
         {
-            var db = _db;
-            var c = await Task.Run(() => db.GetCounts());
-            if (db != _db) return; // switched to another library meanwhile, which asked again
+            var c = _db.GetCounts();
             // Problems of the last run that couldn't be saved to the library still count.
             if (c.Errors == 0 && _lastRunProblems.Count > 0) c = (c.Total, c.Written, c.DescribedOnly, _lastRunProblems.Count);
             CountsText.Text = c.Total == 0
@@ -654,11 +624,6 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Log.Error("Could not read counts", ex);
-        }
-        finally
-        {
-            _countsBusy = false;
-            if (_countsAgain) { _countsAgain = false; RefreshCounts(); }
         }
     }
 
@@ -919,14 +884,10 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Re-reads the selected photo from the library so new information (like its date) shows.</summary>
-    async void RefreshSelectedDetails()
+    void RefreshSelectedDetails()
     {
         if (ResultsList.SelectedItem is not ResultItem item) return;
-        try
-        {
-            var fresh = await Task.Run(() => _db.Get(item.Record.Path));
-            if (fresh != null && ResultsList.SelectedItem == item) ShowCapture(fresh);
-        }
+        try { var fresh = _db.Get(item.Record.Path); if (fresh != null) ShowCapture(fresh); }
         catch (Exception ex) { Log.Error("Could not refresh details", ex); }
     }
 

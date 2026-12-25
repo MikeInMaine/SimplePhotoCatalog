@@ -82,32 +82,6 @@ public sealed class ProcessingRunner
     /// <summary>The file being read now, for the end of a status line: if one is slow or stuck, its name stays visible.</summary>
     static string Current(string file) => file.Length == 0 ? "" : "  ·  " + file[(file.LastIndexOfAny(['/', '\\']) + 1)..];
 
-    /// <summary>Drives and shares that didn't answer during this check, so each is waited for only once.</summary>
-    readonly HashSet<string> _unreachable = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Whether a file is there. Null: its drive or network share doesn't answer, so there's no telling.</summary>
-    async Task<bool?> ExistsAsync(string path, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        var root = Path.GetPathRoot(path) ?? "";
-        if (_unreachable.Contains(root)) return null;
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        try
-        {
-            if (await Task.Run(() => File.Exists(path), ct).WaitAsync(PhotoFileReader.StallLimit, ct)) return true;
-            // "Not there" normally comes back at once. After a long wait, see if the whole drive or share is gone.
-            if (sw.Elapsed < TimeSpan.FromSeconds(2)
-                || await Task.Run(() => Directory.Exists(root), ct).WaitAsync(PhotoFileReader.StallLimit, ct)) return false;
-        }
-        catch (TimeoutException) { }
-        _unreachable.Add(root);
-        Log.Info($"{root} doesn't answer (waited {sw.Elapsed.TotalSeconds:0} seconds for {path})");
-        return null;
-    }
-
-    /// <summary>
-    /// Finds the photos and works out what each one needs. Can wait on the network, so never call it on the window's own thread.
-    /// </summary>
     /// <param name="onlyFolders">When several folders were picked: only these folders (inside root) are looked at.</param>
     public async Task<RunPlan> PlanAsync(string root, bool previewOnly, IProgress<string> status, CancellationToken ct,
         IReadOnlyList<string>? onlyFolders = null)
@@ -203,18 +177,8 @@ public sealed class ProcessingRunner
             if (newIdentities.Count > 0)
             {
                 rows = _db.GetIdentityRows();
-                // Only photos with the same picture can match. Looking for every file in the library could take
-                // many minutes over a network, or far longer when part of it is switched off.
-                var newHashes = newIdentities.Values.Select(i => i.ImageHash).Where(IsRealHash).ToHashSet();
-                var candidates = rows.Where(r => newHashes.Contains(r.ImageHash)).ToList();
-                var missing = new List<PhotoDatabase.IdentityRow>();
-                var present = new List<PhotoDatabase.IdentityRow>();
-                for (int i = 0; i < candidates.Count; i++)
-                {
-                    if (i % 10 == 0) status.Report($"Comparing with photos already in the library... {i:N0} of {candidates.Count:N0}");
-                    var r = candidates[i];
-                    (fileSet.Contains(r.Path) || await ExistsAsync(r.Path, ct) == true ? present : missing).Add(r);
-                }
+                var missing = rows.Where(r => !fileSet.Contains(r.Path) && !File.Exists(r.Path)).ToList();
+                var present = rows.Where(r => fileSet.Contains(r.Path) || File.Exists(r.Path)).ToList();
                 var missingByUid = missing.Where(r => r.Uid.Length > 0).ToDictionary(r => "SimplePhoto:" + r.Uid, StringComparer.OrdinalIgnoreCase);
                 var missingByHash = missing.Where(r => IsRealHash(r.ImageHash)).GroupBy(r => r.ImageHash).ToDictionary(g => g.Key, g => new Queue<PhotoDatabase.IdentityRow>(g));
                 var presentByHash = present.Where(r => IsRealHash(r.ImageHash) && r.HasDescription).GroupBy(r => r.ImageHash).ToDictionary(g => g.Key, g => g.First());
@@ -222,7 +186,6 @@ public sealed class ProcessingRunner
 
                 foreach (var (path, id) in newIdentities.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
                 {
-                    ct.ThrowIfCancellationRequested();
                     var folder = PhotoScanner.RelativeFolder(root, path);
                     PhotoDatabase.IdentityRow? match = null;
                     // The embedded ID only counts if the picture content is also identical (an ID can be copied
@@ -280,12 +243,9 @@ public sealed class ProcessingRunner
 
         // 3) Photos inside this folder that SimplePhotoCatalog knows about but whose files are gone.
         var prefixes = scanFolders.Select(f => f.TrimEnd('\\', '/') + System.IO.Path.DirectorySeparatorChar).ToList();
-        status.Report("Looking for photos that are gone...");
-        var missingIds = new List<long>();
-        foreach (var r in _db.GetIdentityRows())
-            if (prefixes.Any(p => r.Path.StartsWith(p, StringComparison.OrdinalIgnoreCase)) && !fileSet.Contains(r.Path)
-                && await ExistsAsync(r.Path, ct) == false)
-                missingIds.Add(r.Id);
+        var missingIds = _db.GetIdentityRows()
+            .Where(r => prefixes.Any(p => r.Path.StartsWith(p, StringComparison.OrdinalIgnoreCase)) && !fileSet.Contains(r.Path) && !File.Exists(r.Path))
+            .Select(r => r.Id).ToList();
 
         // 4) Decide what each photo still needs.
         var states = _db.GetAllStates();
