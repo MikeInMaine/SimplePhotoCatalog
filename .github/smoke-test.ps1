@@ -158,15 +158,17 @@ print(' ', c.total_changes, 'photos moved out of reach')
     $last = ''
     while ($true) {
         Start-Sleep -Milliseconds 300
-        $app.Refresh()
-        if (-not $app.Responding) { throw "The window stopped responding after $([int]$sw.Elapsed.TotalSeconds) seconds. Last status: $last" }
+        # Reading the status needs an answer from the window, so a frozen window makes this take long.
+        $asked = $sw.Elapsed
+        $now = Status
+        $wait = ($sw.Elapsed - $asked).TotalSeconds
+        if ($wait -gt 5) { throw "The window froze for $([int]$wait) seconds. Status before: $last" }
         $d = Dialog
         if ($d) { throw "A message appeared: $(DialogText $d)" }
-        $now = Status
         if ($now -ne $last) { Write-Host "  $([int]$sw.Elapsed.TotalSeconds) s: $now" }
         $last = $now
-        if ((Find $window 'StartButton').Current.IsEnabled -and $now -like '*moved or renamed photos were recognized*') { break }
-        if ($sw.Elapsed.TotalMinutes -gt 4) { throw "It didn't finish. Status: $now" }
+        if ((Find $window 'StartButton').Current.IsEnabled -and $now -like 'Finished! 1 described.*') { break }
+        if ($sw.Elapsed.TotalMinutes -gt 3) { throw "It didn't finish. Status: $now" }
     }
     Close-App
     Write-Host 'All good.'
