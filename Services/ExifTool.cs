@@ -85,13 +85,14 @@ public sealed class ExifTool
     /// Reads a fingerprint of the picture itself (a hash of the image data only, so it does not change when
     /// metadata is written) plus any XMP Identifier, for many files at once. Files ExifTool can't read are left out.
     /// </summary>
-    public async Task<Dictionary<string, Identity>> ReadIdentitiesAsync(IReadOnlyList<string> paths, CancellationToken ct, TimeSpan? timeout = null)
+    public async Task<Dictionary<string, Identity>> ReadIdentitiesAsync(IReadOnlyList<string> paths, CancellationToken ct, TimeSpan? timeout = null,
+        Action<int, string>? onFile = null)
     {
         var result = new Dictionary<string, Identity>(StringComparer.OrdinalIgnoreCase);
         if (paths.Count == 0) return result;
-        var args = new List<string> { "-api", "ImageHashType=SHA256", "-ImageDataHash", "-XMP-dc:Identifier", "-json", "-q", "-q" };
+        var args = new List<string> { "-api", "ImageHashType=SHA256", "-ImageDataHash", "-XMP-dc:Identifier", "-json", "-q", "-q", "-progress" };
         args.AddRange(paths);
-        var (_, stdout, _) = await RunAsync(args, timeout ?? TimeSpan.FromMinutes(10), ct);
+        var (_, stdout, _) = await RunAsync(args, timeout ?? TimeSpan.FromMinutes(10), ct, onFile);
         // ExifTool may write paths with forward slashes on Windows, so compare normalized paths.
         static string Norm(string p) => p.Replace('\\', '/').TrimEnd('/');
         var byNorm = paths.GroupBy(Norm, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
@@ -118,16 +119,17 @@ public sealed class ExifTool
     }
 
     /// <summary>Reads date taken and GPS position for many files in one ExifTool run (reads only the file headers).</summary>
-    public async Task<Dictionary<string, CaptureInfo>> ReadCaptureAsync(IReadOnlyList<string> paths, CancellationToken ct, TimeSpan? timeout = null)
+    public async Task<Dictionary<string, CaptureInfo>> ReadCaptureAsync(IReadOnlyList<string> paths, CancellationToken ct, TimeSpan? timeout = null,
+        Action<int, string>? onFile = null)
     {
         var result = new Dictionary<string, CaptureInfo>(StringComparer.OrdinalIgnoreCase);
         if (paths.Count == 0) return result;
         // -n: plain numbers (signed degrees). QuickTimeUTC: video dates are stored in UTC; show them in local time.
-        var args = new List<string> { "-api", "QuickTimeUTC", "-n", "-json", "-q", "-q",
+        var args = new List<string> { "-api", "QuickTimeUTC", "-n", "-json", "-q", "-q", "-progress",
             "-DateTimeOriginal", "-CreateDate", "-MediaCreateDate", "-ContentCreateDate",
             "-Composite:GPSLatitude", "-Composite:GPSLongitude", "-Composite:GPSAltitude" };
         args.AddRange(paths);
-        var (_, stdout, _) = await RunAsync(args, timeout ?? TimeSpan.FromMinutes(3), ct);
+        var (_, stdout, _) = await RunAsync(args, timeout ?? TimeSpan.FromMinutes(3), ct, onFile);
         static string Norm(string p) => p.Replace('\\', '/').TrimEnd('/');
         var byNorm = paths.GroupBy(Norm, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var json = stdout.Trim();
@@ -270,7 +272,24 @@ public sealed class ExifTool
         return path;
     }
 
-    async Task<(int Exit, string Stdout, string Stderr)> RunAsync(IEnumerable<string> args, TimeSpan timeout, CancellationToken ct)
+    /// <summary>With "-progress", ExifTool writes "======== C:/photos/a.jpg [3/42]" as it begins each file.</summary>
+    static readonly System.Text.RegularExpressions.Regex ProgressLine = new(@"^=+ (.+) \[(\d+)/\d+\]\s*$");
+
+    static async Task<string> ReadErrorsAsync(StreamReader reader, Action<int, string>? onFile, CancellationToken ct)
+    {
+        var other = new StringBuilder();
+        while (await reader.ReadLineAsync(ct) is { } line)
+        {
+            var m = ProgressLine.Match(line);
+            if (m.Success) onFile?.Invoke(int.Parse(m.Groups[2].Value) - 1, m.Groups[1].Value);
+            else other.Append(line).Append('\n');
+        }
+        return other.ToString();
+    }
+
+    /// <param name="onFile">Called as each file begins: how many came before it, and its path. Not on the UI thread.</param>
+    async Task<(int Exit, string Stdout, string Stderr)> RunAsync(IEnumerable<string> args, TimeSpan timeout, CancellationToken ct,
+        Action<int, string>? onFile = null)
     {
         if (!Exists) throw new FatalRunException($"ExifTool was not found at {_exePath}. Check Settings.");
         var argFile = WriteArgFile(args);
@@ -279,7 +298,7 @@ public sealed class ExifTool
             using var p = new Process { StartInfo = StartInfo(argFile) };
             p.Start();
             var outTask = p.StandardOutput.ReadToEndAsync(ct);
-            var errTask = p.StandardError.ReadToEndAsync(ct);
+            var errTask = ReadErrorsAsync(p.StandardError, onFile, ct);
             await WaitAsync(p, timeout, ct);
             return (p.ExitCode, await outTask, await errTask);
         }

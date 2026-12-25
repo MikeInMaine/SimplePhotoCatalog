@@ -79,6 +79,9 @@ public sealed class ProcessingRunner
                       System.IO.Path.GetExtension(b).Replace(".jpeg", ".jpg", StringComparison.OrdinalIgnoreCase),
                       StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The file being read now, for the end of a status line: if one is slow or stuck, its name stays visible.</summary>
+    static string Current(string file) => file.Length == 0 ? "" : "  ·  " + file[(file.LastIndexOfAny(['/', '\\']) + 1)..];
+
     /// <param name="onlyFolders">When several folders were picked: only these folders (inside root) are looked at.</param>
     public async Task<RunPlan> PlanAsync(string root, bool previewOnly, IProgress<string> status, CancellationToken ct,
         IReadOnlyList<string>? onlyFolders = null)
@@ -105,13 +108,13 @@ public sealed class ProcessingRunner
             var videos = toFingerprint.Where(PhotoScanner.IsVideo).ToList();
             var pictures = toFingerprint.Where(f => !PhotoScanner.IsVideo(f)).ToList();
             int doneCount = 0;
-            void Report() => status.Report(known.Count > 50
-                ? $"Fingerprinting photos so they can be recognized if moved (first time only)... {doneCount:N0} of {toFingerprint.Count:N0}"
-                : $"Checking new photos... {doneCount:N0} of {toFingerprint.Count:N0}");
+            void Report(int before = 0, string file = "") => status.Report((known.Count > 50
+                ? $"Fingerprinting photos so they can be recognized if moved (first time only)... {doneCount + before:N0} of {toFingerprint.Count:N0}"
+                : $"Checking new photos... {doneCount + before:N0} of {toFingerprint.Count:N0}") + Current(file));
             foreach (var v in videos)
             {
                 ct.ThrowIfCancellationRequested();
-                Report();
+                Report(0, v);
                 string hash;
                 try { hash = await Task.Run(() => VideoFingerprint(v), ct); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { Log.Error("Could not fingerprint video " + v, ex); hash = NoHash; }
@@ -136,19 +139,22 @@ public sealed class ProcessingRunner
                 Report();
                 var chunk = pictures.Skip(i).Take(batch).ToList();
                 Dictionary<string, ExifTool.Identity> ids;
+                string reading = "";
                 try
                 {
-                    ids = await exif.ReadIdentitiesAsync(chunk, ct, TimeSpan.FromMinutes(3));
+                    ids = await exif.ReadIdentitiesAsync(chunk, ct, TimeSpan.FromMinutes(3), (n, f) => { reading = f; Report(n, f); });
                 }
                 catch (TimeoutException)
                 {
                     // Something in this group is very slow (a huge file, or a slow network): do them one by one,
                     // and skip any single file that still takes too long instead of stopping everything.
-                    Log.Info($"Fingerprinting {chunk.Count} files together took too long; doing them one at a time");
+                    Log.Info($"Fingerprinting {chunk.Count} files together took too long (it was reading {reading}); doing them one at a time");
                     ids = new(StringComparer.OrdinalIgnoreCase);
+                    int oneByOne = 0;
                     foreach (var f in chunk)
                     {
                         ct.ThrowIfCancellationRequested();
+                        Report(oneByOne++, f);
                         try
                         {
                             foreach (var kv in await exif.ReadIdentitiesAsync([f], ct, TimeSpan.FromSeconds(60))) ids[kv.Key] = kv.Value;
@@ -283,20 +289,24 @@ public sealed class ProcessingRunner
         for (int i = 0; i < todo.Count; i += batch)
         {
             ct.ThrowIfCancellationRequested();
-            status.Report(todo.Count > 50
-                ? $"Saving the date and place each photo was taken (first time only)... {done:N0} of {todo.Count:N0}"
-                : $"Reading dates of new photos... {done:N0} of {todo.Count:N0}");
+            void Report(int before = 0, string file = "") => status.Report((todo.Count > 50
+                ? $"Saving the date and place each photo was taken (first time only)... {done + before:N0} of {todo.Count:N0}"
+                : $"Reading dates of new photos... {done + before:N0} of {todo.Count:N0}") + Current(file));
+            Report();
             var chunk = todo.Skip(i).Take(batch).ToList();
             var readable = await Task.Run(() => chunk.Where(f => PhotoScanner.IsVideo(f) || !PhotoFileReader.IsTooBig(f)).ToList(), ct).WaitAsync(ct);
             Dictionary<string, CaptureInfo> infos;
-            try { infos = readable.Count == 0 ? new(StringComparer.OrdinalIgnoreCase) : await exif.ReadCaptureAsync(readable, ct, TimeSpan.FromMinutes(3)); }
+            string reading = "";
+            try { infos = readable.Count == 0 ? new(StringComparer.OrdinalIgnoreCase) : await exif.ReadCaptureAsync(readable, ct, TimeSpan.FromMinutes(3), (n, f) => { reading = f; Report(n, f); }); }
             catch (TimeoutException)
             {
-                Log.Info($"Reading dates of {chunk.Count} files together took too long; doing them one at a time");
+                Log.Info($"Reading dates of {chunk.Count} files together took too long (it was reading {reading}); doing them one at a time");
                 infos = new(StringComparer.OrdinalIgnoreCase);
+                int oneByOne = 0;
                 foreach (var f in readable)
                 {
                     ct.ThrowIfCancellationRequested();
+                    Report(oneByOne++, f);
                     try { foreach (var kv in await exif.ReadCaptureAsync([f], ct, TimeSpan.FromSeconds(60))) infos[kv.Key] = kv.Value; }
                     catch (TimeoutException) { Log.Info("Skipped date/location (too slow): " + f); }
                 }

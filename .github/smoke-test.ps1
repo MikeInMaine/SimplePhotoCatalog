@@ -1,5 +1,5 @@
 # Runs the finished program on a few made-up photos with a pretend AI, and checks what happens after clicking Start:
-#   1. it works through the photos without asking anything
+#   1. it works through the photos without asking anything, and the counter of the first check moves
 #   2. photos that are gone show up as an "N missing" link, not a question
 #   3. with "Ask me before continuing after Start" on, it asks first
 #   4. a problem (the AI isn't running) does show a message
@@ -27,7 +27,8 @@ function Dialog {
     }
 }
 function DialogText($d) {
-    $texts = $d.FindAll($Tree::Descendants, (Condition $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)))
+    Start-Sleep 1 # the box may still be opening
+    $texts = $d.FindAll($Tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
     $d.Current.Name + ': ' + (($texts | ForEach-Object { $_.Current.Name }) -join ' ')
 }
 
@@ -48,8 +49,11 @@ function Close-App { Stop-Process $app; $app.WaitForExit() }
 
 # Waits for the run to end. Any message box is a failure.
 function Wait-Finished($expected) {
-    for ($i = 0; $i -lt 240; $i++) {
-        Start-Sleep -Milliseconds 500
+    $script:seen = @()
+    $end = (Get-Date).AddMinutes(2)
+    while ((Get-Date) -lt $end) {
+        # Read the status line often while the first check runs, to see its counter move.
+        for ($n = 0; $n -lt 20; $n++) { $script:seen += Status; Start-Sleep -Milliseconds 20 }
         $d = Dialog
         if ($d) { throw "A message appeared: $(DialogText $d)" }
         if ((Find $window 'StartButton').Current.IsEnabled -and (Status) -like $expected) { Write-Host "  $(Status)"; return }
@@ -79,9 +83,11 @@ function New-Photo($name, $color) {
 
 New-Item $photos -ItemType Directory -Force | Out-Null
 New-Photo 'red.jpg' ([System.Drawing.Color]::Red)
-New-Photo 'blue.jpg' ([System.Drawing.Color]::Blue)
+1..41 | ForEach-Object { New-Photo "photo$_.jpg" ([System.Drawing.Color]::FromArgb(0, 0, $_ * 6)) }
 
-$ai = Start-ThreadJob {
+# The pretend AI is a separate program, so it can simply be closed at the end.
+$aiFile = Join-Path $env:RUNNER_TEMP 'pretend-ai.ps1'
+Set-Content $aiFile {
     $l = [System.Net.HttpListener]::new()
     $l.Prefixes.Add('http://localhost:11434/')
     $l.Start()
@@ -98,13 +104,17 @@ $ai = Start-ThreadJob {
         $c.Response.Close()
     }
 }
-Start-Sleep 2
+$ai = Start-Process pwsh -ArgumentList '-NoProfile', '-File', $aiFile -PassThru -WindowStyle Hidden
+Start-Sleep 5
 
 try {
     Write-Host '1. Start works through the photos without asking'
     Open @{}
     Click-Start
-    Wait-Finished 'Finished! 2 described.*'
+    Wait-Finished 'Finished! 42 described.*'
+    $counts = @($seen -match '^(Checking new photos|Reading dates of new photos)\.\.\. [1-9]\d* of 42' | Select-Object -Unique)
+    if ($counts.Count -eq 0) { throw "The counter didn't move: $(($seen | Select-Object -Unique -First 10) -join ' | ')" }
+    Write-Host "  The counter moved, for example: $($counts[0])"
 
     Write-Host '2. A photo that is gone is a link, not a question'
     Remove-Item (Join-Path $photos 'red.jpg')
@@ -120,11 +130,10 @@ try {
     New-Photo 'red.jpg' ([System.Drawing.Color]::Red) # back again, so nothing is missing
     Open @{ AskBeforeRun = $true }
     Click-Start
-    Wait-Dialog 'Ready to start*Found 4 photos*Continue?*'
+    Wait-Dialog 'Ready to start*Found 44 photos*Continue?*'
     Close-App
 
     Write-Host '4. A problem shows a message'
-    Stop-Job $ai -ErrorAction SilentlyContinue
     Open @{ OllamaUrl = 'http://localhost:11999' }
     Click-Start
     Wait-Dialog "*can't reach Ollama*"
@@ -137,4 +146,5 @@ catch {
 }
 finally {
     if ($app -and -not $app.HasExited) { Stop-Process $app }
+    if (-not $ai.HasExited) { Stop-Process $ai }
 }
