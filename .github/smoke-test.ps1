@@ -3,6 +3,7 @@
 #   2. photos that are gone show up as an "N missing" link, not a question
 #   3. with "Ask me before continuing after Start" on, it asks first
 #   4. a problem (the AI isn't running) does show a message
+#   5. the window keeps responding while the library has photos on a PC that is switched off
 param([Parameter(Mandatory)][string]$Exe)
 $ErrorActionPreference = 'Stop'
 # This test replaces the program's settings and library, so never run it on a computer where someone uses the program.
@@ -137,6 +138,36 @@ try {
     Open @{ OllamaUrl = 'http://localhost:11999' }
     Click-Start
     Wait-Dialog "*can't reach Ollama*"
+    Close-App
+
+    Write-Host '5. The window keeps responding when part of the library is out of reach'
+    # Pretend every photo was last seen on a PC that doesn't answer (nothing uses this address).
+    $py = Join-Path $env:RUNNER_TEMP 'move.py'
+    Set-Content $py @'
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute(r"UPDATE photos SET path = '\\10.255.255.1\photos\' || id || '.jpg'")
+c.commit()
+print(' ', c.total_changes, 'photos moved out of reach')
+'@
+    python $py (Join-Path $data 'photos.db')
+    if ($LASTEXITCODE -ne 0) { throw 'Could not change the test library' }
+    Open @{}
+    Click-Start
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $last = ''
+    while ($true) {
+        Start-Sleep -Milliseconds 300
+        $app.Refresh()
+        if (-not $app.Responding) { throw "The window stopped responding after $([int]$sw.Elapsed.TotalSeconds) seconds. Last status: $last" }
+        $d = Dialog
+        if ($d) { throw "A message appeared: $(DialogText $d)" }
+        $now = Status
+        if ($now -ne $last) { Write-Host "  $([int]$sw.Elapsed.TotalSeconds) s: $now" }
+        $last = $now
+        if ((Find $window 'StartButton').Current.IsEnabled -and $now -like '*moved or renamed photos were recognized*') { break }
+        if ($sw.Elapsed.TotalMinutes -gt 4) { throw "It didn't finish. Status: $now" }
+    }
     Close-App
     Write-Host 'All good.'
 }

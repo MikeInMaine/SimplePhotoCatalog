@@ -6,7 +6,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "build",
-      "program": "${workspaceFolder}/bin/Debug/net10.0-windows/SimplePhotoCatalog-v0.11.4.dll",
+      "program": "${workspaceFolder}/bin/Debug/net10.0-windows/SimplePhotoCatalog-v0.11.5.dll",
       "cwd": "${workspaceFolder}",
       "console": "internalConsole",
       "stopAtEntry": false

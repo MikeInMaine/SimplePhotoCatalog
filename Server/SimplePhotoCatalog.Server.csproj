@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- Keep in step with SimplePhotoCatalog's version. -->
-    <Version>0.11.4</Version>
+    <Version>0.11.5</Version>
     <AssemblyName>SimplePhotoCatalog-Server</AssemblyName>
     <RootNamespace>SimplePhoto.Server</RootNamespace>
     <InvariantGlobalization>false</InvariantGlobalization>
