@@ -87,9 +87,11 @@ create a key under Settings > API keys (it starts with `sk-ant-`). Paste it in S
 2. Click **Choose folder...** and pick the *top* folder that holds your year/month folders. To do only some
    folders, hold **Ctrl** and click each one you want (they must be side by side in the same folder), then click
    **Select Folder**: Start then does just those.
-3. Leave **Preview only** ticked for the first run and click **Start**. SimplePhotoCatalog tells you how
-   many photos it found and asks before it begins. You can click **Stop** at any time; next time
-   it continues where it left off and never describes the same photo twice.
+3. Leave **Preview only** ticked for the first run and click **Start**. SimplePhotoCatalog
+   checks the folder and then carries on by itself; a message only appears if there's a problem. You can click
+   **Stop** at any time; next time it continues where it left off and never describes the same photo twice.
+   If you'd rather see how many photos it found and confirm first (useful with paid Claude), turn on
+   **Ask me before continuing after Start** in Settings.
 4. Type in the search box to find photos. Click a result to see the details, double-click to open it.
 5. Happy with the descriptions? Untick **Preview only** and click **Start** again. Photos that were
    already described are written into the files without asking the AI again.
@@ -260,8 +262,8 @@ Existing keywords are kept; SimplePhotoCatalog only adds its own. The photo's "d
   Select a photo to see the full comparison. The first time takes a while; after that it's remembered.
   Heavily cropped or rotated copies may not be recognized.
 - **Removing photos:** select a photo and click **Remove from catalog** to take it off the list. The file
-  itself is never deleted or changed. When you click Start, SimplePhotoCatalog also offers to remove photos that are no
-  longer in the folder (deleted, or moved elsewhere).
+  itself is never deleted or changed. If photos are no longer in the folder (deleted, or moved elsewhere), an
+  **"N missing"** link appears under the progress bar when Start finishes. Click it to remove them from the list.
 - **Starting over:** Settings → **Clear all data...** removes every description, face and name.
   Your photo files aren't touched, and a backup copy of the database is saved in the data folder first.
 - **Screenshots:** the AI labels them "Screenshot of ..." and doesn't treat text shown inside them as the photo's content.

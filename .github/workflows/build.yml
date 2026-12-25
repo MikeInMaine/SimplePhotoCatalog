@@ -1,9 +1,9 @@
 name: Build
 
-# Checks that the app and the server still build after every change.
+# Checks that the app and the server still build after every change, and that Start works in the real program.
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
 
 permissions:
@@ -19,3 +19,7 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet build SimplePhotoCatalog.csproj -c Release
       - run: dotnet build Server/SimplePhotoCatalog.Server.csproj -c Release
+      - name: Try the program
+        shell: pwsh
+        timeout-minutes: 10
+        run: ./.github/smoke-test.ps1 (Get-Item bin/Release/net10.0-windows/SimplePhotoCatalog-v*.exe).FullName

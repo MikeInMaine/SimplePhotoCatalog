@@ -132,6 +132,10 @@
                        Text="Optional: check your photos again to add faces that were missed. Names and descriptions stay."/>
         </DockPanel>
 
+        <CheckBox x:Name="AskBeforeRunCheck" Margin="0,18,0,0">
+            <TextBlock TextWrapping="Wrap"><Run FontWeight="SemiBold" Text="Ask me before continuing after Start"/><Run Foreground="#6B7280" Text="  (shows how many photos were found and waits for your OK; when off, Start only stops for problems)"/></TextBlock>
+        </CheckBox>
+
         <TextBlock Text="Photos processed at the same time (Claude only)" FontWeight="SemiBold" Margin="0,18,0,6"/>
         <StackPanel Orientation="Horizontal">
             <ComboBox x:Name="ParallelCombo" Width="70" Padding="6,4"/>

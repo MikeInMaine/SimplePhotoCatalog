@@ -79,6 +79,7 @@
                     <TextBlock Grid.Column="1" Margin="12,0,0,0">
                         <Run x:Name="CountsText" Foreground="{StaticResource Muted}"/>
                         <Hyperlink x:Name="ProblemsLink" Click="ShowProblems_Click"><Run x:Name="ProblemsText"/></Hyperlink>
+                        <Hyperlink x:Name="MissingLink" Click="ShowMissing_Click" ToolTip="Photos in the catalog whose files are no longer in this folder. Click to choose whether to remove them from the list."><Run x:Name="MissingText"/></Hyperlink>
                     </TextBlock>
                 </Grid>
             </Grid>

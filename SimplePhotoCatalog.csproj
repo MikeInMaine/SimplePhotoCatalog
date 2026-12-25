@@ -6,7 +6,7 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.11.3</Version>
+    <Version>0.11.4</Version>
     <!-- The program file name includes the version, e.g. SimplePhotoCatalog-v0.4.0.exe. Change Version to release a new one. -->
     <AssemblyName>SimplePhotoCatalog-v$(Version)</AssemblyName>
     <RootNamespace>SimplePhoto</RootNamespace>

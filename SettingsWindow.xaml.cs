@@ -27,6 +27,7 @@ public partial class SettingsWindow : Window
         ParallelCombo.SelectedItem = settings.ParallelPhotos;
         ExifBox.Text = settings.ExifToolPath;
         FacesCheck.IsChecked = settings.RecognizeFaces;
+        AskBeforeRunCheck.IsChecked = settings.AskBeforeRun;
         DataFolderText.Text = AppSettings.DataFolder;
 
         OllamaModelCombo.ItemsSource = SuggestedOllamaModels.ToList();
@@ -326,6 +327,7 @@ public partial class SettingsWindow : Window
         if (ModelCombo.SelectedValue is string m) _settings.Model = m;
         _settings.Provider = OllamaRadio.IsChecked == true ? "Ollama" : "Claude";
         _settings.RecognizeFaces = FacesCheck.IsChecked == true;
+        _settings.AskBeforeRun = AskBeforeRunCheck.IsChecked == true;
         _settings.OllamaModel = OllamaModelText;
         if (OllamaRemoteRadio.IsChecked == true && RemoteHostBox.Text.Trim().Length == 0)
         {

@@ -35,6 +35,8 @@ public sealed class AppSettings
     public string Model { get; set; } = "claude-opus-5-5";
     public bool PreviewOnly { get; set; } = true;
     public bool BackupConfirmed { get; set; }
+    /// <summary>After Start has checked the folder, show a summary and wait for an OK. Off: carry on without asking.</summary>
+    public bool AskBeforeRun { get; set; }
     /// <summary>Find faces and recognize people the user has named (runs on this PC, free).</summary>
     public bool RecognizeFaces { get; set; } = true;
     /// <summary>Last window size (0 = not saved yet).</summary>

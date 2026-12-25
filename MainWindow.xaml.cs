@@ -104,12 +104,11 @@ public partial class MainWindow : Window
     readonly System.Diagnostics.Stopwatch _runClock = new();
     DispatcherTimer? _clockTimer;
     int _clockDone, _clockTotal;
-    TimeSpan _firstItemAt;
-    bool _slowHintShown; // the first photo is slow (the AI model loads), so the estimate starts after it
+    TimeSpan _firstItemAt; // the first photo is slow (the AI model loads), so the estimate starts after it
 
     void StartClock()
     {
-        _clockDone = 0; _clockTotal = 0; _firstItemAt = TimeSpan.Zero; _slowHintShown = false;
+        _clockDone = 0; _clockTotal = 0; _firstItemAt = TimeSpan.Zero;
         _runClock.Restart();
         _clockTimer ??= new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => UpdateClock(), Dispatcher);
         _clockTimer.Start();
@@ -148,15 +147,20 @@ public partial class MainWindow : Window
         }
         TimeText.Text = $"Elapsed {Clock(elapsed)}{left}";
         // Still on the first photo after a long time: on a slow PC the local AI can take many minutes.
-        if (_clockTotal > 0 && _clockDone == 0 && _settings.UseOllama && elapsed > TimeSpan.FromMinutes(2) && !_slowHintShown)
+        if (_clockTotal > 0 && _clockDone == 0 && _settings.UseOllama && elapsed > TimeSpan.FromMinutes(2))
         {
-            _slowHintShown = true;
-            MessageBox.Show(this,
-                "The first photo is taking a long time. The free AI is probably running slowly on this PC (it works best with a graphics card and 16 GB of memory).\n\n" +
-                "It will keep going. If it stays this slow, click Stop, open Settings and choose the smaller model gemma4:e2b. It is several times faster on small PCs.",
-                "SimplePhotoCatalog", MessageBoxButton.OK, MessageBoxImage.Information);
+            TimeText.Text = $"Elapsed {Clock(elapsed)}  ·  slow AI? Point here for a tip";
+            TimeText.ToolTip = SlowAiTip;
         }
+        else TimeText.ToolTip = TimeTip;
     }
+
+    const string TimeTip = "Time since you clicked Start, and an estimate of how long the rest will take.";
+    const string SlowAiTip =
+        "The first photo is taking a long time. The free AI is probably running slowly (it works best with a graphics card and 16 GB of memory).\n" +
+        "It will keep going. If it stays this slow, click Stop, open Settings and choose the smaller model gemma4:e2b.\n" +
+        "It is several times faster on small PCs.";
+
     public bool IsRunning => _runCts != null;
     public IPhotoStore Database => _db;
     Task? _runTask;
@@ -203,6 +207,7 @@ public partial class MainWindow : Window
     public async Task SwitchLibraryAsync()
     {
         _browse?.Close();
+        SetMissing([]); // those ids belong to the previous library
         _db = OpenLibrary();
         UpdateTitle();
         NoSelectionText.Visibility = Visibility.Visible;
@@ -331,6 +336,7 @@ public partial class MainWindow : Window
             _settings.SelectedFolders = several ? picked : new List<string>();
             _settings.Save();
             ShowFolder();
+            if (_runCts == null) SetMissing([]);
             StatusText.Text = several ? $"{picked.Count} folders set. Press Start when you're ready." : "Folder set. Press Start when you're ready.";
         }
     }
@@ -397,10 +403,13 @@ public partial class MainWindow : Window
 
         SetRunning(true);
         StatusText.Text = "Looking for photos...";
+        StatusText.ToolTip = null;
+        SetMissing([]);
         _runCts = new CancellationTokenSource();
         var ct = _runCts.Token;
         StartClock();
         var runner = new ProcessingRunner(_db, _settings);
+        List<long> missing = [];
 
         try
         {
@@ -415,12 +424,20 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (plan.MissingIds.Count > 0) await OfferToRemoveMissingAsync(plan.MissingIds);
+            // Not a problem that needs an answer now: a link next to the counts offers to remove them.
+            if (plan.MissingIds.Count > 0 && (!_settings.AskBeforeRun || !await OfferToRemoveMissingAsync(plan.MissingIds)))
+                missing = plan.MissingIds;
 
             string captureNote = plan.CaptureProblem != null ? " " + plan.CaptureProblem
                 : plan.CaptureSaved > 0 ? $" Saved the date taken and location of {plan.CaptureSaved:N0} photo{(plan.CaptureSaved == 1 ? "" : "s")}." : "";
             if (plan.CaptureProblem != null)
-                MessageBox.Show(this, plan.CaptureProblem, "SimplePhotoCatalog", MessageBoxButton.OK, MessageBoxImage.Warning);
+            {
+                void ShowCaptureProblem() =>
+                    MessageBox.Show(this, plan.CaptureProblem, "SimplePhotoCatalog", MessageBoxButton.OK, MessageBoxImage.Warning);
+                // The photos can still be described, so the work goes on behind the message instead of waiting for OK.
+                if (_settings.AskBeforeRun) ShowCaptureProblem();
+                else _ = Dispatcher.BeginInvoke(ShowCaptureProblem);
+            }
             if (plan.Items.Count == 0)
             {
                 StatusText.Text = plan.TotalFound == 0
@@ -458,13 +475,16 @@ public partial class MainWindow : Window
                               ? _settings.UseOllama
                                   ? "\n\nThe free local AI runs on this PC: it costs nothing, but can take from a few seconds to over a minute per photo depending on your computer. You can press Stop at any time and continue later."
                                   : "\n\nEach described photo is a paid Claude API request. You can press Stop at any time and continue later."
-                              : "") +
-                          "\n\nContinue?";
-            if (MessageBox.Show(this, summary, "Ready to start", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                              : "");
+            if (_settings.AskBeforeRun &&
+                MessageBox.Show(this, summary + "\n\nContinue?", "Ready to start", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             {
                 StatusText.Text = "Cancelled.";
                 return;
             }
+            Log.Info("Start: " + summary.Replace("\n\n", " ").Replace("\n", " "));
+            StatusText.Text = $"Found {plan.TotalFound:N0} photos, {plan.Items.Count:N0} to do. Starting...";
+            StatusText.ToolTip = summary; // the details, for anyone who wants them
 
             Progress.Visibility = Visibility.Visible;
             Progress.Maximum = plan.Items.Count;
@@ -520,6 +540,7 @@ public partial class MainWindow : Window
             _runCts?.Dispose();
             _runCts = null;
             SetRunning(false);
+            SetMissing(missing);
             var took = _runClock.Elapsed;
             StopClock();
             if (took.TotalSeconds >= 5 && !StatusText.Text.Contains("Took ")) StatusText.Text += $"  Took {Clock(took)}.";
@@ -1195,8 +1216,31 @@ public partial class MainWindow : Window
         TryStart(new ProcessStartInfo("explorer.exe") { ArgumentList = { "/select,", file }, UseShellExecute = false });
     }
 
-    /// <summary>After a scan: offer to forget photos whose files are gone from the folder.</summary>
-    async Task OfferToRemoveMissingAsync(List<long> ids)
+    List<long> _missingIds = [];
+
+    /// <summary>Shows (or hides) the "N missing" link next to the counts.</summary>
+    void SetMissing(List<long> ids)
+    {
+        _missingIds = ids;
+        MissingText.Text = ids.Count > 0 ? $"  ·  {ids.Count:N0} missing" : "";
+    }
+
+    async void ShowMissing_Click(object sender, RoutedEventArgs e)
+    {
+        if (_missingIds.Count == 0 || _runCts != null) return;
+        try
+        {
+            if (await OfferToRemoveMissingAsync(_missingIds)) SetMissing([]);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Removing missing photos failed", ex);
+            MessageBox.Show(this, "Couldn't remove the photos: " + ex.Message, "SimplePhotoCatalog", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    /// <summary>Offers to forget photos whose files are gone from the folder. True if they were removed.</summary>
+    async Task<bool> OfferToRemoveMissingAsync(List<long> ids)
     {
         var answer = MessageBox.Show(this,
             $"{ids.Count:N0} photo(s) that SimplePhotoCatalog knows about are no longer in this folder. They were deleted, or moved somewhere outside this folder.\n\n" +
@@ -1204,13 +1248,14 @@ public partial class MainWindow : Window
             "• Yes: remove them. Your files are not touched.\n" +
             "• No: keep them. Choose this if you moved them to another folder; pick that folder and click Start to reconnect them.",
             "SimplePhotoCatalog", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-        if (answer != MessageBoxResult.Yes) return;
+        if (answer != MessageBoxResult.Yes) return false;
         var uids = _db.GetUids(ids);
         int n = await Task.Run(() => _db.DeletePhotos(ids));
         ThumbnailCache.Remove(uids);
         Log.Info($"Removed {n} missing photos from the database");
         RefreshCounts();
         await RunSearchAsync();
+        return true;
     }
 
     async void RemovePhoto_Click(object sender, RoutedEventArgs e)
@@ -1243,6 +1288,7 @@ public partial class MainWindow : Window
     /// <summary>Called by Settings after the whole database was cleared.</summary>
     public async Task AfterDatabaseClearedAsync()
     {
+        SetMissing([]);
         NoSelectionText.Visibility = Visibility.Visible;
         DetailsPanel.Visibility = Visibility.Collapsed;
         RefreshCounts();
