@@ -156,13 +156,14 @@ print(' ', c.total_changes, 'photos moved out of reach')
     Click-Start
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $last = ''
+    $asked = $sw.Elapsed
     while ($true) {
         Start-Sleep -Milliseconds 300
-        # Reading the status needs an answer from the window, so a frozen window makes this take long.
-        $asked = $sw.Elapsed
-        $now = Status
+        # Each round asks the window several things, so a frozen window makes a round take long.
         $wait = ($sw.Elapsed - $asked).TotalSeconds
         if ($wait -gt 5) { throw "The window froze for $([int]$wait) seconds. Status before: $last" }
+        $asked = $sw.Elapsed
+        $now = Status
         $d = Dialog
         if ($d) { throw "A message appeared: $(DialogText $d)" }
         if ($now -ne $last) { Write-Host "  $([int]$sw.Elapsed.TotalSeconds) s: $now" }
