@@ -3,7 +3,8 @@
 #   2. photos that are gone show up as an "N missing" link, not a question
 #   3. with "Ask me before continuing after Start" on, it asks first
 #   4. a problem (the AI isn't running) does show a message
-#   5. the window keeps responding while the library has photos on a PC that is switched off
+#   5. "Name faces in groups" shows every unnamed face, also those that appear only once
+#   6. the window keeps responding while the library has photos on a PC that is switched off
 param([Parameter(Mandatory)][string]$Exe)
 $ErrorActionPreference = 'Stop'
 # This test replaces the program's settings and library, so never run it on a computer where someone uses the program.
@@ -140,7 +141,88 @@ try {
     Wait-Dialog "*can't reach Ollama*"
     Close-App
 
-    Write-Host '5. The window keeps responding when part of the library is out of reach'
+    Write-Host '5. Name faces in groups shows every unnamed face, also those that appear only once'
+    # Made-up faces: 3 of one person, 30 that look like nobody else, and 1 marked "don't name".
+    $py = Join-Path $env:RUNNER_TEMP 'faces.py'
+    Set-Content $py @'
+import random, sqlite3, struct, sys
+random.seed(1)
+def face():
+    v = [random.gauss(0, 1) for _ in range(512)]
+    n = sum(x * x for x in v) ** 0.5
+    return struct.pack('<512f', *(x / n for x in v))
+c = sqlite3.connect(sys.argv[1])
+photos = [r[0] for r in c.execute('SELECT id FROM photos ORDER BY id LIMIT 34')]
+same = face()
+for i, photo in enumerate(photos):
+    c.execute('INSERT INTO faces (photo_id, x, y, w, h, embedding, manual) VALUES (?, .3, .3, .2, .3, ?, ?)',
+              (photo, same if i < 3 else face(), 1 if i == 33 else 0))
+c.commit()
+'@
+    python $py (Join-Path $data 'photos.db')
+    if ($LASTEXITCODE -ne 0) { throw 'Could not add faces to the test library' }
+    Open @{}
+    function By-Name($root, $name) { $root.FindFirst($Tree::Descendants, (Condition $A::NameProperty $name)) }
+    function Press($element) { $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    function Wait-Window($title) {
+        for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            $c = [System.Windows.Automation.AndCondition]::new((Condition $A::NameProperty $title),
+                (Condition $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Window)))
+            foreach ($root in $window, $A::RootElement) {
+                $w = $root.FindFirst($(if ($root -eq $window) { $Tree::Descendants } else { $Tree::Children }), $c)
+                if ($w) { return $w }
+            }
+        }
+        throw "The window '$title' didn't open"
+    }
+    function Wait-Faces($expected) {
+        for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            $t = (Find $faces 'StatusLine').Current.Name
+            if ($t -like $expected) { Write-Host "  $t"; return }
+        }
+        throw "Expected '$expected' but the window says: $t"
+    }
+    function Picture($name) {
+        Start-Sleep 2
+        $r = $faces.Current.BoundingRectangle
+        $b = [System.Drawing.Bitmap]::new([int]$r.Width, [int]$r.Height)
+        $g = [System.Drawing.Graphics]::FromImage($b)
+        $g.CopyFromScreen([int]$r.X, [int]$r.Y, 0, 0, $b.Size)
+        $b.Save((Join-Path $env:RUNNER_TEMP $name), [System.Drawing.Imaging.ImageFormat]::Png)
+        $g.Dispose(); $b.Dispose()
+    }
+    $button = [System.Windows.Automation.AndCondition]::new((Condition $A::NameProperty 'People'),
+        (Condition $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Button)))
+    Press ($window.FindFirst($Tree::Descendants, $button))
+    Press (By-Name (Wait-Window 'People') 'Name faces in groups...')
+    $faces = Wait-Window 'Name faces in groups'
+    Wait-Faces "33 faces you haven't confirmed or skipped, including 30 that appear only once*"
+    Picture 'faces-all.png'
+    $show = Find $faces 'ShowBox'
+    $show.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+    Start-Sleep 1
+    # The first match can be the item's text, so take the list item.
+    $item = [System.Windows.Automation.AndCondition]::new((Condition $A::NameProperty 'Only faces that appear once'),
+        (Condition $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::ListItem)))
+    $show.FindFirst($Tree::Descendants, $item).GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    $show.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
+    Wait-Faces '30 faces that appear only once.'
+    # Name the first face of the first box: only that face goes, the others stay.
+    $type = $A::ControlTypeProperty
+    $check = $faces.FindFirst($Tree::Descendants, (Condition $type ([System.Windows.Automation.ControlType]::CheckBox)))
+    $check.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    $box = $faces.FindAll($Tree::Descendants, (Condition $type ([System.Windows.Automation.ControlType]::ComboBox))) |
+        Where-Object { $_.Current.AutomationId -ne 'ShowBox' } | Select-Object -First 1
+    $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('Anna')
+    Press (By-Name $faces 'Save name for checked faces')
+    Wait-Faces '29 faces that appear only once.'
+    if (-not (By-Name $faces ([string][char]0x2713 + ' Saved 1 face as Anna.'))) { throw 'The "Saved" line is not shown' }
+    Picture 'faces-once.png'
+    Close-App
+
+    Write-Host '6. The window keeps responding when part of the library is out of reach'
     # Pretend every photo was last seen on a PC that doesn't answer (nothing uses this address).
     $py = Join-Path $env:RUNNER_TEMP 'move.py'
     Set-Content $py @'

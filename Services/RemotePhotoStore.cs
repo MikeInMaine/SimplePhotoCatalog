@@ -18,7 +18,11 @@ public sealed class ServerKeyException(string message) : Exception(message);
 /// </summary>
 public sealed class RemotePhotoStore : IPhotoStore
 {
+    /// <summary>For work that goes through every face in the library, which can take a slow storage PC a while.</summary>
+    static readonly TimeSpan LongWait = TimeSpan.FromMinutes(5);
+
     readonly HttpClient _http;
+    readonly TimeSpan _wait;
     public string BaseUrl { get; }
     public string Host { get; }
 
@@ -26,7 +30,8 @@ public sealed class RemotePhotoStore : IPhotoStore
     {
         BaseUrl = NormalizeAddress(address);
         Host = new Uri(BaseUrl).Host;
-        _http = new HttpClient { Timeout = timeout ?? TimeSpan.FromSeconds(60) };
+        _wait = timeout ?? TimeSpan.FromSeconds(60);
+        _http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan }; // each request has its own limit, see Send
         _http.DefaultRequestHeaders.Add(RpcJson.KeyHeader, key.Trim());
     }
 
@@ -44,24 +49,27 @@ public sealed class RemotePhotoStore : IPhotoStore
     /// <summary>Checks the server is there and the key is right.</summary>
     public ServerInfo GetInfo() => Send<ServerInfo>(new HttpRequestMessage(HttpMethod.Get, BaseUrl + "/api/info"));
 
-    T Call<T>(string method, params object?[] args)
+    T Call<T>(string method, params object?[] args) => CallWithin<T>(_wait, method, args);
+
+    T CallWithin<T>(TimeSpan wait, string method, params object?[] args)
     {
         var json = JsonSerializer.Serialize(args, RpcJson.Options);
         var req = new HttpRequestMessage(HttpMethod.Post, $"{BaseUrl}/api/call/{method}")
         {
             Content = new StringContent(json, Encoding.UTF8, "application/json"),
         };
-        return Send<T>(req);
+        return Send<T>(req, wait);
     }
 
     void Call(string method, params object?[] args) => Call<JsonElement>(method, args);
 
-    T Send<T>(HttpRequestMessage req)
+    T Send<T>(HttpRequestMessage req, TimeSpan? wait = null)
     {
+        using var limit = new CancellationTokenSource(wait ?? _wait);
         HttpResponseMessage resp;
         try
         {
-            using (req) resp = _http.Send(req);
+            using (req) resp = _http.Send(req, limit.Token);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
@@ -113,9 +121,12 @@ public sealed class RemotePhotoStore : IPhotoStore
     public List<PhotoDatabase.PersonRow> GetPeople() => Call<List<PhotoDatabase.PersonRow>>(nameof(GetPeople));
     public void RenamePerson(long id, string newName) => Call(nameof(RenamePerson), id, newName);
     public void DeletePerson(long id) => Call(nameof(DeletePerson), id);
-    public int MatchPeople(string? onlyPath = null) => Call<int>(nameof(MatchPeople), onlyPath);
+    public int MatchPeople(string? onlyPath = null) => 
+        CallWithin<int>(onlyPath == null ? LongWait : _wait, nameof(MatchPeople), onlyPath);
     public List<PhotoDatabase.FaceGroup> GetFaceGroups(int facesPerGroup = 60, int maxGroups = 40) =>
         Call<List<PhotoDatabase.FaceGroup>>(nameof(GetFaceGroups), facesPerGroup, maxGroups);
+    public List<PhotoDatabase.FaceGroup> GetUnnamedFaces(int facesPerGroup = 60) =>
+        CallWithin<List<PhotoDatabase.FaceGroup>>(LongWait, nameof(GetUnnamedFaces), facesPerGroup);
     public void NameFaces(List<long> faceIds, string name, List<long> notThisPerson) => Call(nameof(NameFaces), faceIds, name, notThisPerson);
     public void IgnoreFaces(List<long> faceIds) => Call(nameof(IgnoreFaces), faceIds);
     public List<string> GetPathsWithoutCapture() => Call<List<string>>(nameof(GetPathsWithoutCapture));

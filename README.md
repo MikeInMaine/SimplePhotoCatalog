@@ -129,16 +129,20 @@ and Remove. Face recognition runs entirely on your PC, costs nothing, and can be
 Settings. It works on photos SimplePhotoCatalog has already described; older photos are checked for
 faces the next time you press Start.
 
-**Naming many faces at once:** click **People** at the top, then **Name faces in groups...**. Each box
-holds faces that look like the same person, all checked. Click a face's checkbox to uncheck it if it
+**Naming many faces at once:** click **People** at the top, then **Name faces in groups...**. It shows every
+face without a confirmed name, except the ones you chose not to name. Each box holds faces that look like the same person, all checked. Click a face's checkbox to uncheck it if it
 isn't that person, type the name and click **Save name for checked faces**. Click the face itself to see
 it larger on the right, with the whole photo and the face marked. **Show** at the top picks all faces
-you haven't confirmed, only SimplePhotoCatalog's guesses (names with a ?), or only faces with no name. Unchecked faces are left alone, and
+you haven't confirmed, only SimplePhotoCatalog's guesses (names with a ?), only faces with no name, or only faces that appear once. Unchecked faces are left alone, and
 SimplePhotoCatalog remembers they aren't that person. Boxes that start with "SimplePhotoCatalog thinks these are
 Anna" are its guesses: saving confirms them. **Don't name checked faces** is for strangers. Click
-**Find more groups** after saving to see the next faces. Each box shows up to 48 faces; faces that
-appear only once aren't grouped (name those from the photo). With a shared library, the storage PC
-needs SimplePhotoCatalog Server 0.8.0 or newer.
+**Next page** to see more, and **Look again** after saving to find more faces of the people you just named.
+Each box shows up to 48 faces.
+
+Faces that appear only once in your library come last, up to 24 to a box. They start unchecked, because they are
+different people: check a face, type the name and save, and the others stay. To skip strangers, check them (or click
+**Check all**) and click **Don't name checked faces**; they won't be shown here again. With a shared library, seeing
+every face needs SimplePhotoCatalog Server 0.12.0 or newer on the storage PC.
 
 **Looking for missed faces (optional):** version 0.11.0 has a new face finder that finds more faces. New photos use it
 automatically. To check photos you've already done, open **Settings** and click **Look for missed faces...**, then press
@@ -216,7 +220,7 @@ Just extract the new zip next to (or instead of) the old one and run the new pro
 database, settings and people are kept in `%LOCALAPPDATA%\SimplePhoto` and carry over automatically.
 
 To update SimplePhotoCatalog Server: extract the new server zip on the storage PC (for example to
-`C:\SimplePhotoCatalog Server 0.11.0`) and run its **Install - start with Windows (run as administrator).cmd**. It stops
+`C:\SimplePhotoCatalog Server 0.12.0`) and run its **Install - start with Windows (run as administrator).cmd**. It stops
 the old server and starts the new one; the shared library and access key stay the same. You can then delete the
 old server folder.
 

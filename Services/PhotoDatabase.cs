@@ -866,11 +866,21 @@ public sealed partial class PhotoDatabase : IPhotoStore
     public sealed record FaceGroup(long? PersonId, string SuggestedName, int TotalFaces, List<GroupFace> Faces);
 
     /// <summary>
-    /// Faces the user hasn't decided yet, grouped by who SimplePhotoCatalog thinks they are: first the faces it already
-    /// guessed as someone (one group per person), then look-alike faces it can't name yet, biggest groups first.
+    /// The first groups of GetUnnamedFaces, without the faces that appear only once.
+    /// Kept for SimplePhotoCatalog before 0.12.0, which asks a newer server for this.
+    /// </summary>
+    public List<FaceGroup> GetFaceGroups(int facesPerGroup = 60, int maxGroups = 40) =>
+        FindUnnamedFaces(facesPerGroup, 3000).Where(g => g.PersonId != null || g.TotalFaces >= 2).Take(maxGroups).ToList();
+
+    /// <summary>
+    /// Every face the user hasn't decided yet, grouped by who SimplePhotoCatalog thinks they are: first the faces it already
+    /// guessed as someone (one group per person), then look-alike faces it can't name yet, biggest groups first. Faces
+    /// that look like no other face come last, each as a group of one, with the biggest (clearest) faces first.
     /// Within a group the closest matches come first. Each group returns at most facesPerGroup faces.
     /// </summary>
-    public List<FaceGroup> GetFaceGroups(int facesPerGroup = 60, int maxGroups = 40)
+    public List<FaceGroup> GetUnnamedFaces(int facesPerGroup = 60) => FindUnnamedFaces(facesPerGroup, int.MaxValue);
+
+    List<FaceGroup> FindUnnamedFaces(int facesPerGroup, int maxUnknown)
     {
         var examples = new List<(long PersonId, float[] Emb)>();
         var names = new Dictionary<long, string>();
@@ -917,19 +927,14 @@ public sealed partial class PhotoDatabase : IPhotoStore
         }
 
         // 2) Faces nobody is guessed for: put look-alikes together. Bigger faces first (they're clearer
-        //    and usually the people that matter); capped so a huge library still opens quickly.
-        var unknown = open.Where(f => f.Person == null).OrderByDescending(f => f.W * f.H).Take(3000).ToList();
+        //    and usually the people that matter).
+        var unknown = open.Where(f => f.Person == null || !names.ContainsKey(f.Person.Value))
+            .OrderByDescending(f => f.W * f.H).Take(maxUnknown).ToList();
         var clusters = new List<(float[] Sum, float[] Center, List<int> Members)>();
         for (int i = 0; i < unknown.Count; i++)
         {
             var emb = unknown[i].Emb;
-            int best = -1;
-            float bestScore = FaceMath.SamePersonThreshold;
-            for (int k = 0; k < clusters.Count; k++)
-            {
-                var score = FaceMath.Similarity(emb, clusters[k].Center);
-                if (score >= bestScore) { bestScore = score; best = k; }
-            }
+            int best = ClosestCluster(emb);
             if (best < 0) clusters.Add(((float[])emb.Clone(), Normalize(emb), [i]));
             else
             {
@@ -939,7 +944,7 @@ public sealed partial class PhotoDatabase : IPhotoStore
                 clusters[best] = (sum, Normalize(sum), members);
             }
         }
-        foreach (var cl in clusters.Where(c => c.Members.Count >= 2).OrderByDescending(c => c.Members.Count))
+        foreach (var cl in clusters.OrderByDescending(c => c.Members.Count))
         {
             var center = cl.Center;
             var faces = cl.Members.Select(i => unknown[i])
@@ -947,7 +952,34 @@ public sealed partial class PhotoDatabase : IPhotoStore
                 .OrderByDescending(f => f.Score).Take(facesPerGroup).ToList();
             groups.Add(new FaceGroup(null, "", cl.Members.Count, faces));
         }
-        return groups.Take(maxGroups).ToList();
+        return groups;
+
+        // The cluster this face looks most like, or -1 if it looks like none of them.
+        int ClosestCluster(float[] emb)
+        {
+            const int Slice = 512;
+            int slices = (clusters.Count + Slice - 1) / Slice;
+            if (slices <= 1) return ClosestIn(0, clusters.Count).Index;
+            // Many clusters: search slices of them at the same time, on all processor cores.
+            var found = new (int Index, float Score)[slices];
+            Parallel.For(0, slices, s => found[s] = ClosestIn(s * Slice, Math.Min(clusters.Count, (s + 1) * Slice)));
+            var best = (Index: -1, Score: FaceMath.SamePersonThreshold);
+            foreach (var f in found)
+                if (f.Index >= 0 && f.Score >= best.Score) best = f;
+            return best.Index;
+
+            (int Index, float Score) ClosestIn(int from, int to)
+            {
+                int index = -1;
+                float top = FaceMath.SamePersonThreshold;
+                for (int k = from; k < to; k++)
+                {
+                    var score = FaceMath.Similarity(emb, clusters[k].Center);
+                    if (score >= top) { top = score; index = k; }
+                }
+                return (index, top);
+            }
+        }
     }
 
     static float[] Normalize(float[] v)

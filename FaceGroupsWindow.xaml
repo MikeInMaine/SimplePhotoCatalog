@@ -11,16 +11,17 @@
         </Grid.RowDefinitions>
         <StackPanel>
             <TextBlock TextWrapping="Wrap" Foreground="#374151"
-                       Text="SimplePhotoCatalog put faces that look like the same person together. All faces start checked: uncheck any that aren't that person (click the checkbox), type the name, then click Save name. Click a face to see it larger. Unchecked faces are left alone, and SimplePhotoCatalog remembers they aren't that person."/>
+                       Text="All faces without a confirmed name are here, except the ones you chose not to name. Faces that look like the same person are together and start checked: uncheck any that aren't that person (click the checkbox), type the name, then click Save name. Click a face to see it larger. Faces that appear only once come last and start unchecked."/>
             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                 <TextBlock Text="Show:" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="SemiBold"/>
                 <ComboBox x:Name="ShowBox" Width="360" SelectedIndex="0" SelectionChanged="ShowBox_SelectionChanged">
                     <ComboBoxItem Content="All faces you haven't confirmed yet"/>
                     <ComboBoxItem Content="Only SimplePhotoCatalog's guesses (names with a ?)"/>
                     <ComboBoxItem Content="Only faces with no name at all"/>
+                    <ComboBoxItem Content="Only faces that appear once"/>
                 </ComboBox>
             </StackPanel>
-            <TextBlock x:Name="StatusLine" Margin="0,8,0,8" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Text="Finding groups..."/>
+            <TextBlock x:Name="StatusLine" Margin="0,8,0,8" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Text="Finding faces..."/>
         </StackPanel>
 
         <Grid Grid.Row="1">
@@ -28,7 +29,7 @@
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="340"/>
         </Grid.ColumnDefinitions>
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="GroupsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <ItemsControl x:Name="GroupsList">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
@@ -37,7 +38,7 @@
                             <StackPanel>
                                 <TextBlock Text="{Binding Header}" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
                                 <TextBlock Text="{Binding DoneText}" Foreground="#047857" FontWeight="SemiBold" Margin="0,4,0,0"
-                                           Visibility="{Binding IsDone, Converter={StaticResource BoolToVis}}"/>
+                                           Visibility="{Binding HasDoneText, Converter={StaticResource BoolToVis}}"/>
                                 <StackPanel Visibility="{Binding IsOpen, Converter={StaticResource BoolToVis}}">
                                     <WrapPanel Margin="0,8,0,8">
                                         <TextBlock Text="Name:" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -133,8 +134,13 @@
         </Grid>
 
         <Grid Grid.Row="2" Margin="0,12,0,0">
-            <Button x:Name="RefreshButton" Content="Find more groups" HorizontalAlignment="Left" Click="Refresh_Click"
-                    ToolTip="Look again, using the names you just saved"/>
+            <Button x:Name="RefreshButton" Content="Look again" HorizontalAlignment="Left" Click="Refresh_Click"
+                    ToolTip="Finds more faces of the people you just named, and removes finished boxes"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button x:Name="PrevButton" Content="Previous page" Click="Prev_Click" IsEnabled="False"/>
+                <TextBlock x:Name="PageText" VerticalAlignment="Center" Margin="14,0"/>
+                <Button x:Name="NextButton" Content="Next page" Click="Next_Click" IsEnabled="False"/>
+            </StackPanel>
             <Button Content="Close" HorizontalAlignment="Right" IsCancel="True" Click="Close_Click"/>
         </Grid>
     </Grid>

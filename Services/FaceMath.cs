@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace SimplePhoto.Services;
 
 /// <summary>A face found in a photo. Box is relative to the (upright) photo: 0..1 on both axes.</summary>
@@ -17,7 +19,20 @@ public static class FaceMath
     {
         int n = Math.Min(a.Length, b.Length);
         float s = 0;
-        for (int i = 0; i < n; i++) s += a[i] * b[i];
+        int i = 0;
+        // Several numbers at a time: a big library needs millions of comparisons.
+        if (Vector.IsHardwareAccelerated && n >= Vector<float>.Count * 2)
+        {
+            int step = Vector<float>.Count;
+            Vector<float> s1 = Vector<float>.Zero, s2 = Vector<float>.Zero;
+            for (; i <= n - step * 2; i += step * 2)
+            {
+                s1 += new Vector<float>(a, i) * new Vector<float>(b, i);
+                s2 += new Vector<float>(a, i + step) * new Vector<float>(b, i + step);
+            }
+            s = Vector.Sum(s1 + s2);
+        }
+        for (; i < n; i++) s += a[i] * b[i];
         return s;
     }
 

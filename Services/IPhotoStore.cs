@@ -37,6 +37,7 @@ public interface IPhotoStore
     void DeletePerson(long id);
     int MatchPeople(string? onlyPath = null);
     List<PhotoDatabase.FaceGroup> GetFaceGroups(int facesPerGroup = 60, int maxGroups = 40);
+    List<PhotoDatabase.FaceGroup> GetUnnamedFaces(int facesPerGroup = 60);
     void NameFaces(List<long> faceIds, string name, List<long> notThisPerson);
     void IgnoreFaces(List<long> faceIds);
     List<string> GetPathsWithoutCapture();
