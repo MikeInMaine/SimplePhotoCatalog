@@ -931,17 +931,55 @@ public sealed partial class PhotoDatabase : IPhotoStore
         var unknown = open.Where(f => f.Person == null || !names.ContainsKey(f.Person.Value))
             .OrderByDescending(f => f.W * f.H).Take(maxUnknown).ToList();
         var clusters = new List<(float[] Sum, float[] Center, List<int> Members)>();
-        for (int i = 0; i < unknown.Count; i++)
+        // Each face joins the cluster it looks most like, or starts a new one. That means comparing every face with every
+        // cluster, so it's done for a block of faces at a time on all processor cores (much kinder to the memory too).
+        // Clusters that change while a block is handled are compared again, so the result is the same as one by one.
+        const int Block = 64, Slice = 256;
+        var changedIn = new List<int>(); // the block (start index) in which each cluster last changed
+        for (int start = 0; start < unknown.Count; start += Block)
         {
-            var emb = unknown[i].Emb;
-            int best = ClosestCluster(emb);
-            if (best < 0) clusters.Add(((float[])emb.Clone(), Normalize(emb), [i]));
-            else
+            int count = Math.Min(Block, unknown.Count - start), existing = clusters.Count;
+            var found = new List<(int Face, int Cluster, float Score)>[(existing + Slice - 1) / Slice];
+            Parallel.For(0, found.Length, s =>
             {
-                var (sum, _, members) = clusters[best];
-                for (int d = 0; d < sum.Length && d < emb.Length; d++) sum[d] += emb[d];
-                members.Add(i);
-                clusters[best] = (sum, Normalize(sum), members);
+                var hits = found[s] = [];
+                for (int k = s * Slice; k < Math.Min(existing, (s + 1) * Slice); k++)
+                    for (int j = 0; j < count; j++)
+                    {
+                        var score = FaceMath.Similarity(unknown[start + j].Emb, clusters[k].Center);
+                        if (score >= FaceMath.SamePersonThreshold) hits.Add((j, k, score));
+                    }
+            });
+            var byFace = found.SelectMany(h => h).ToLookup(h => h.Face);
+            var changed = new List<int>();
+            for (int j = 0; j < count; j++)
+            {
+                int i = start + j;
+                var emb = unknown[i].Emb;
+                int best = -1;
+                float bestScore = FaceMath.SamePersonThreshold;
+                foreach (var h in byFace[j])
+                    if (changedIn[h.Cluster] != start) Consider(h.Cluster, h.Score);
+                foreach (var k in changed) Consider(k, FaceMath.Similarity(emb, clusters[k].Center));
+                void Consider(int k, float score)
+                {
+                    if (score > bestScore || score == bestScore && k > best) { bestScore = score; best = k; }
+                }
+
+                if (best < 0)
+                {
+                    best = clusters.Count;
+                    clusters.Add(((float[])emb.Clone(), Normalize(emb), [i]));
+                    changedIn.Add(-1);
+                }
+                else
+                {
+                    var (sum, _, members) = clusters[best];
+                    for (int d = 0; d < sum.Length && d < emb.Length; d++) sum[d] += emb[d];
+                    members.Add(i);
+                    clusters[best] = (sum, Normalize(sum), members);
+                }
+                if (changedIn[best] != start) { changedIn[best] = start; changed.Add(best); }
             }
         }
         foreach (var cl in clusters.OrderByDescending(c => c.Members.Count))
@@ -953,33 +991,6 @@ public sealed partial class PhotoDatabase : IPhotoStore
             groups.Add(new FaceGroup(null, "", cl.Members.Count, faces));
         }
         return groups;
-
-        // The cluster this face looks most like, or -1 if it looks like none of them.
-        int ClosestCluster(float[] emb)
-        {
-            const int Slice = 512;
-            int slices = (clusters.Count + Slice - 1) / Slice;
-            if (slices <= 1) return ClosestIn(0, clusters.Count).Index;
-            // Many clusters: search slices of them at the same time, on all processor cores.
-            var found = new (int Index, float Score)[slices];
-            Parallel.For(0, slices, s => found[s] = ClosestIn(s * Slice, Math.Min(clusters.Count, (s + 1) * Slice)));
-            var best = (Index: -1, Score: FaceMath.SamePersonThreshold);
-            foreach (var f in found)
-                if (f.Index >= 0 && f.Score >= best.Score) best = f;
-            return best.Index;
-
-            (int Index, float Score) ClosestIn(int from, int to)
-            {
-                int index = -1;
-                float top = FaceMath.SamePersonThreshold;
-                for (int k = from; k < to; k++)
-                {
-                    var score = FaceMath.Similarity(emb, clusters[k].Center);
-                    if (score >= top) { top = score; index = k; }
-                }
-                return (index, top);
-            }
-        }
     }
 
     static float[] Normalize(float[] v)
