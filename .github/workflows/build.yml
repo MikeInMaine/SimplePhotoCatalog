@@ -23,10 +23,3 @@ jobs:
         shell: pwsh
         timeout-minutes: 10
         run: ./.github/smoke-test.ps1 (Get-Item bin/Release/net10.0-windows/SimplePhotoCatalog-v*.exe).FullName
-      - name: Keep pictures of the faces window
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pictures
-          path: ${{ runner.temp }}/faces-*.png
-          if-no-files-found: ignore

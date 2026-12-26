@@ -184,22 +184,12 @@ c.commit()
         }
         throw "Expected '$expected' but the window says: $t"
     }
-    function Picture($name) {
-        Start-Sleep 2
-        $r = $faces.Current.BoundingRectangle
-        $b = [System.Drawing.Bitmap]::new([int]$r.Width, [int]$r.Height)
-        $g = [System.Drawing.Graphics]::FromImage($b)
-        $g.CopyFromScreen([int]$r.X, [int]$r.Y, 0, 0, $b.Size)
-        $b.Save((Join-Path $env:RUNNER_TEMP $name), [System.Drawing.Imaging.ImageFormat]::Png)
-        $g.Dispose(); $b.Dispose()
-    }
     $button = [System.Windows.Automation.AndCondition]::new((Condition $A::NameProperty 'People'),
         (Condition $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Button)))
     Press ($window.FindFirst($Tree::Descendants, $button))
     Press (By-Name (Wait-Window 'People') 'Name faces in groups...')
     $faces = Wait-Window 'Name faces in groups'
     Wait-Faces "33 faces you haven't confirmed or skipped, including 30 that appear only once*"
-    Picture 'faces-all.png'
     $show = Find $faces 'ShowBox'
     $show.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
     Start-Sleep 1
@@ -219,7 +209,22 @@ c.commit()
     Press (By-Name $faces 'Save name for checked faces')
     Wait-Faces '29 faces that appear only once.'
     if (-not (By-Name $faces ([string][char]0x2713 + ' Saved 1 face as Anna.'))) { throw 'The "Saved" line is not shown' }
-    Picture 'faces-once.png'
+    # Everything needed to name a face is in view, and nothing at the bottom overlaps.
+    $area = $faces.Current.BoundingRectangle
+    $r = $box.Current.BoundingRectangle
+    if ($r.IsEmpty -or -not $area.Contains($r)) { throw "The name box is out of view: $r in $area" }
+    $row = 'Look again', 'Previous page', 'Next page', 'Close' | ForEach-Object {
+        $n = $_ # the window's own X button can also be called Close, so take the lowest one
+        $faces.FindAll($Tree::Descendants, (Condition $A::NameProperty $n)) |
+            Where-Object { $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button } |
+            ForEach-Object { $_.Current.BoundingRectangle } | Sort-Object Y | Select-Object -Last 1
+    }
+    if ($row.Count -ne 4) { throw 'A button at the bottom is missing' }
+    foreach ($i in 0..3) {
+        if (-not $area.Contains($row[$i])) { throw "A button at the bottom is out of view: $($row[$i]) in $area" }
+        if ($i -gt 0 -and $row[$i].Left -lt $row[$i - 1].Right) { throw 'Buttons at the bottom overlap' }
+    }
+    Write-Host "  Layout is fine: window $area, name box $r"
     Close-App
 
     Write-Host '6. The window keeps responding when part of the library is out of reach'
